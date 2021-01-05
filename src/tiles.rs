@@ -1,0 +1,176 @@
+use crate::affine::GeoTransform;
+use crate::mercator::GlobalMercator;
+use gdal::Dataset;
+// use itertools::Itertools;
+use rulinalg::matrix::{BaseMatrix, Matrix};
+use std::error::Error;
+use std::f64::consts::PI;
+use std::path::Path;
+
+const RE: f64 = 6378137.0;
+const EPSILON: f64 = 1e-14;
+const LL_EPSILON: f64 = 1e-11;
+
+#[derive(Debug, PartialEq)]
+pub struct Tile {
+    pub x: u32,
+    pub y: u32,
+    pub z: u32,
+}
+
+impl Tile {
+    pub fn new(x: u32, y: u32, z: u32) -> Self {
+        Self { x, y, z }
+    }
+
+    pub fn to_tuple(&self) -> (u32, u32, u32) {
+        return (self.x, self.y, self.z);
+    }
+
+    pub fn ul(&self) -> (f64, f64) {
+        let (xtile, ytile, zoom) = self.to_tuple();
+        let z2: f64 = 2u32.pow(zoom).into();
+        let lon_deg = (xtile as f64) / z2 * 360.0 - 180.0;
+        let lat_rad = (PI * (1.0 - 2.0 * (ytile as f64) / z2)).sinh().atan();
+        let lat_deg = lat_rad.to_degrees();
+        return (lon_deg, lat_deg);
+    }
+}
+
+pub fn xy(lng: f64, lat: f64) -> (f64, f64) {
+    let x = RE * lng.to_radians();
+    let y = if lat <= -90.0 {
+        std::f64::INFINITY
+    } else if lat >= 90.0 {
+        std::f64::NEG_INFINITY
+    } else {
+        RE * (PI * 0.25 + lat.to_radians() * 0.5).tan().ln()
+    };
+    return (x, y);
+}
+
+fn _xy(lng: f64, lat: f64) -> (f64, f64) {
+    let x = lng / 360.0 + 0.5;
+    let sinlat = lat.to_radians().sin();
+    let y = 0.5 - 0.25 * (sinlat + 1.0).ln() / (1.0 - sinlat) / std::f64::consts::PI;
+    return (x, y);
+}
+
+pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
+    let (x, y) = _xy(lng, lat);
+    let z2 = 2u32.pow(zoom);
+    let xtile = if x <= 0.0 {
+        0u32
+    } else if x >= 1.0 {
+        z2 - 1
+    } else {
+        ((x + EPSILON) * (z2 as f64)).floor() as u32
+    };
+
+    let ytile = if y <= 0.0 {
+        0u32
+    } else if y >= 1.0 {
+        z2 - 1
+    } else {
+        ((y + EPSILON) * (z2 as f64)).floor() as u32
+    };
+
+    Tile::new(xtile, ytile, zoom)
+}
+
+// fn tiles(west: f64, south: f64, east: f64, north: f64, zoom: u32) -> impl Iterator<Item = Tile> {
+//     let bboxes = if west > east {
+//         let bbox_west = (-180.0, south, east, north);
+//         let bbox_east = (west, south, 180.0, north);
+//         vec![bbox_west, bbox_east]
+//     } else {
+//         vec![(west, south, east, north)]
+//     };
+
+//     bboxes
+//         .iter()
+//         .map(move |(mut w, mut s, mut e, mut n)| {
+//             w = f64::max(-180.0, w);
+//             s = f64::max(-85.051129, s);
+//             e = f64::min(180.0, e);
+//             n = f64::min(85.051129, n);
+//             let u_tile = tile(w, n, zoom);
+//             let lr_tile = tile(e - LL_EPSILON, s + LL_EPSILON, zoom);
+//             let range_x = u_tile.x..=lr_tile.x;
+//             let range_y = u_tile.y..=lr_tile.y;
+//             iproduct!(range_x, range_y).map(move |(i, j)| Tile::new(i, j, zoom.clone()))
+//         })
+//         .flatten()
+// }
+
+#[derive(Debug, PartialEq)]
+pub struct Window {
+    row_off: isize,
+    col_off: isize,
+    width: usize,
+    height: usize,
+}
+
+impl Window {
+    pub fn new(row_off: isize, col_off: isize, width: usize, height: usize) -> Self {
+        Window {
+            row_off,
+            col_off,
+            width,
+            height,
+        }
+    }
+    // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
+    // pub fn from_bounds(
+    //     self,
+    //     left: f64,
+    //     bottom: f64,
+    //     right: f64,
+    //     top: f64,
+    //     transform: GeoTransform,
+    // ) -> Self {
+    //     let (row_start, col_start) = transform.rowcol(left, top);
+    //     let (row_stop, col_stop) = transform.rowcol(right, bottom);
+    //     Self::new(
+    //         row_start,
+    //         col_start,
+    //         col_stop - col_start,
+    //         row_stop - row_start,
+    //     )
+    // }
+}
+
+pub fn tile2win(tile: &Tile, geo: &GeoTransform) -> Window {
+    let mercator = GlobalMercator::new(256);
+    let (lng, lat) = tile.ul();
+    let (x, y) = xy(lng, lat);
+    let (row, col) = geo.rowcol(x, y);
+    let tile_size = mercator.tile_size;
+    let row_off: isize =
+        (((row as f64) / (tile_size as f64)).round() as isize) * (tile_size as isize);
+    let col_off: isize =
+        (((col as f64) / (tile_size as f64)).round() as isize) * (tile_size as isize);
+    Window::new(row_off, col_off, tile_size, tile_size)
+}
+
+pub fn read_tile(path: &Path, tile: &Tile) -> Result<Matrix<f64>, Box<dyn Error>> {
+    let mercator = GlobalMercator::new(256);
+    let tile_size = mercator.tile_size;
+    let src = Dataset::open(path)?;
+    let geo = src.geo_transform().unwrap();
+    let geo = GeoTransform::new(&geo)?.to_gdal();
+    let res = geo.geo[1];
+    let orig_zoom = mercator.zoom_for_pixel_size(&res);
+    let win = tile2win(&tile, &geo);
+
+    let band = src.rasterband(1).unwrap();
+    let d = band
+        .read_as::<f64>(
+            (win.col_off, win.row_off),
+            (tile_size, tile_size),
+            (tile_size, tile_size),
+        )
+        .unwrap();
+    let data = Matrix::new(tile_size, tile_size, d.data);
+    Ok(data)
+}
