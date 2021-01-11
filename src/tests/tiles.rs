@@ -63,6 +63,19 @@ async fn test_read_tile_overview() {
 }
 
 #[async_std::test]
+async fn test_read_tile_with_oversampling() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let tile = Tile::new(608, 1248, 11);
+    let arr = read_tile(&path, &tile).unwrap();
+    assert_eq!((arr.rows(), arr.cols()), (256, 256));
+    let expected = Matrix::new(3, 3, [3195., 3674., 3674.,
+                                      3459., 4019., 4019.,
+                                      3459., 4019., 4019.]);
+    let slice = (253..256).collect::<Vec<_>>();
+    assert_eq!(arr.select(&slice, &slice), expected);
+}
+
+#[async_std::test]
 async fn test_read_tile_out_of_range() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     let tile = Tile::new(76, 156, 8);

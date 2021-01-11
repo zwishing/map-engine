@@ -156,17 +156,15 @@ impl Div<f64> for &Window {
     }
 }
 
-pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &u32) -> Window {
-    let mercator = GlobalMercator::new(TILE_SIZE);
+pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
     let (lng, lat) = tile.ul();
     let (x, y) = xy(lng, lat);
     let (row, col) = geo.rowcol(x, y);
-    let tile_size = mercator.tile_size;
-    let row_off: isize =
-        (((row as f64) / (tile_size as f64)).round() as isize) * (tile_size as isize);
-    let col_off: isize =
-        (((col as f64) / (tile_size as f64)).round() as isize) * (tile_size as isize);
-    Window::new(row_off, col_off, tile_size * overview, tile_size * overview)
+    let tile_size = TILE_SIZE as f64;
+    let row_off: isize = (((row as f64) / tile_size).round() as isize) * (tile_size as isize);
+    let col_off: isize = (((col as f64) / tile_size).round() as isize) * (tile_size as isize);
+    let out_size = (tile_size * overview).ceil() as u32;
+    Window::new(row_off, col_off, out_size, out_size)
 }
 
 fn try_overview(src: &Dataset, win: &Window, factor: f64) -> Result<Matrix<f64>, Box<dyn Error>> {
@@ -208,7 +206,9 @@ pub fn read_tile(path: &Path, tile: &Tile) -> Result<Matrix<f64>, Box<dyn Error>
     let geo = GeoTransform::new(&geo)?.to_gdal();
     let res = geo.geo[0];
     let orig_zoom = mercator.zoom_for_pixel_size(&res);
-    let req_overview = 2u32.pow((orig_zoom as u32) - tile.z);
+    dbg!(orig_zoom);
+    dbg!(tile.z);
+    let req_overview = 2f64.powf((orig_zoom as f64) - tile.z as f64);
     let win = tile2win(&tile, &geo, &req_overview);
 
     // dbg!(&tile);
