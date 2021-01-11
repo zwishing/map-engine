@@ -5,11 +5,14 @@ use gdal::Dataset;
 use rulinalg::matrix::{BaseMatrix, Matrix};
 use std::error::Error;
 use std::f64::consts::PI;
+use std::ops::Div;
+use std::os::raw::c_int;
 use std::path::Path;
 
 const RE: f64 = 6378137.0;
 const EPSILON: f64 = 1e-14;
 const LL_EPSILON: f64 = 1e-11;
+const TILE_SIZE: u32 = 256;
 
 #[derive(Debug, PartialEq)]
 pub struct Tile {
@@ -103,16 +106,16 @@ pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
 //         .flatten()
 // }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Copy, Clone)]
 pub struct Window {
     row_off: isize,
     col_off: isize,
-    width: usize,
-    height: usize,
+    width: u32,
+    height: u32,
 }
 
 impl Window {
-    pub fn new(row_off: isize, col_off: isize, width: usize, height: usize) -> Self {
+    pub fn new(row_off: isize, col_off: isize, width: u32, height: u32) -> Self {
         Window {
             row_off,
             col_off,
@@ -140,8 +143,21 @@ impl Window {
     // }
 }
 
-pub fn tile2win(tile: &Tile, geo: &GeoTransform) -> Window {
-    let mercator = GlobalMercator::new(256);
+impl Div<f64> for &Window {
+    type Output = Window;
+
+    fn div(self, rhs: f64) -> Window {
+        Window::new(
+            (self.row_off as f64 / rhs).floor() as isize,
+            (self.col_off as f64 / rhs).floor() as isize,
+            (self.width as f64 / rhs).ceil() as u32,
+            (self.height as f64 / rhs).ceil() as u32,
+        )
+    }
+}
+
+pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &u32) -> Window {
+    let mercator = GlobalMercator::new(TILE_SIZE);
     let (lng, lat) = tile.ul();
     let (x, y) = xy(lng, lat);
     let (row, col) = geo.rowcol(x, y);
@@ -150,27 +166,57 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform) -> Window {
         (((row as f64) / (tile_size as f64)).round() as isize) * (tile_size as isize);
     let col_off: isize =
         (((col as f64) / (tile_size as f64)).round() as isize) * (tile_size as isize);
-    Window::new(row_off, col_off, tile_size, tile_size)
+    Window::new(row_off, col_off, tile_size * overview, tile_size * overview)
+}
+
+fn try_overview(src: &Dataset, win: &Window, factor: f64) -> Result<Matrix<f64>, Box<dyn Error>> {
+    let tile_size = TILE_SIZE as usize;
+    let req_overview = factor.log2().floor() as u32;
+    let (band, new_win) = if req_overview >= 1 {
+        let overview_in_file = src.overview_count(1)? as u32;
+        if req_overview <= overview_in_file {
+            dbg!(format!("Using overview: {}", req_overview - 1));
+            let new_win = win / factor;
+            (
+                src.overview_get(1isize, (req_overview - 1) as isize)?,
+                new_win,
+            )
+        } else {
+            dbg!("Not using overview");
+            (src.rasterband(1)?, *win)
+        }
+    } else {
+        dbg!("Not using overview");
+        (src.rasterband(1)?, *win)
+    };
+    dbg!(band.size());
+    dbg!(new_win);
+    let d = band.read_as::<f64>(
+        (new_win.col_off, new_win.row_off),
+        (new_win.width as usize, new_win.height as usize),
+        (tile_size, tile_size),
+    )?;
+    let data = Matrix::new(tile_size, tile_size, d.data);
+    Ok(data)
 }
 
 pub fn read_tile(path: &Path, tile: &Tile) -> Result<Matrix<f64>, Box<dyn Error>> {
-    let mercator = GlobalMercator::new(256);
-    let tile_size = mercator.tile_size;
+    // let tile_size = TILE_SIZE as usize;
+    let mercator = GlobalMercator::new(TILE_SIZE);
     let src = Dataset::open(path)?;
     let geo = src.geo_transform().unwrap();
     let geo = GeoTransform::new(&geo)?.to_gdal();
-    let res = geo.geo[1];
+    let res = geo.geo[0];
     let orig_zoom = mercator.zoom_for_pixel_size(&res);
-    let win = tile2win(&tile, &geo);
+    let req_overview = 2u32.pow((orig_zoom as u32) - tile.z);
+    let win = tile2win(&tile, &geo, &req_overview);
 
-    let band = src.rasterband(1).unwrap();
-    let d = band
-        .read_as::<f64>(
-            (win.col_off, win.row_off),
-            (tile_size, tile_size),
-            (tile_size, tile_size),
-        )
-        .unwrap();
-    let data = Matrix::new(tile_size, tile_size, d.data);
-    Ok(data)
+    // dbg!(&tile);
+    // dbg!(&res);
+    // dbg!(&orig_zoom);
+    // dbg!(&req_overview);
+    // dbg!(&win);
+
+    let data = try_overview(&src, &win, req_overview as f64);
+    data
 }

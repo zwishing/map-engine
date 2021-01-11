@@ -41,9 +41,31 @@ async fn test_read_tile() {
     assert_eq!(path.exists(), true);
     let tile = Tile::new(304, 624, 10);
     let arr = read_tile(&path, &tile).unwrap();
+    assert_eq!((arr.rows(), arr.cols()), (256, 256));
     let expected = Matrix::new(3, 3, [3671., 3648., 3480.,
                                       3696., 3821., 3807.,
                                       3599., 3760., 3843.]);
     let slice = (253..256).collect::<Vec<_>>();
     assert_eq!(arr.select(&slice, &slice), expected);
+}
+
+#[async_std::test]
+async fn test_read_tile_overview() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let tile = Tile::new(152, 312, 9);
+    let arr = read_tile(&path, &tile).unwrap();
+    assert_eq!((arr.rows(), arr.cols()), (256, 256));
+    let expected = Matrix::new(3, 3, [2307., 2244., 2159.,
+                                      2304., 2234., 2170.,
+                                      2312., 2282., 2217.]);
+    let slice = (253..256).collect::<Vec<_>>();
+    assert_eq!(arr.select(&slice, &slice), expected);
+}
+
+#[async_std::test]
+async fn test_read_tile_out_of_range() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let tile = Tile::new(76, 156, 8);
+    let arr = read_tile(&path, &tile);
+    assert!(arr.is_err());
 }

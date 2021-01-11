@@ -55,7 +55,7 @@ impl GeoTransform {
         let (coff, roff) = (0.5, 0.5);
         let trans = self.translation(coff, roff).unwrap();
         let tmp = self * &trans;
-        &tmp * (col, row)
+        &tmp * (col as f64, row as f64)
     }
 
     pub fn rowcol(&self, x: f64, y: f64) -> (i32, i32) {
