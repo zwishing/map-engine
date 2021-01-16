@@ -8,6 +8,7 @@ extern crate rulinalg;
 mod tests;
 
 mod affine;
+mod errors;
 mod mercator;
 mod tiles;
 

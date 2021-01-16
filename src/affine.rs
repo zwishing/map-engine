@@ -1,3 +1,4 @@
+use crate::errors::MapEngineError;
 use std::error::Error;
 use std::ops::Mul;
 
@@ -7,7 +8,7 @@ pub struct GeoTransform {
 }
 
 impl GeoTransform {
-    pub fn new(geo: &[f64]) -> Result<Self, Box<dyn Error>> {
+    pub fn new(geo: &[f64]) -> Result<Self, MapEngineError> {
         match geo.len() {
             6 => {
                 let arr = [geo[0], geo[1], geo[2], geo[3], geo[4], geo[5]];
@@ -27,7 +28,7 @@ impl GeoTransform {
         (a, b, c, d, e, f)
     }
 
-    pub fn inv(&self) -> Result<Self, Box<dyn Error>> {
+    pub fn inv(&self) -> Result<Self, MapEngineError> {
         let (sa, sb, sc, sd, se, sf) = self.to_tuple();
 
         let idet = 1.0 / self.determinant();
@@ -46,7 +47,7 @@ impl GeoTransform {
         a * e - b * d
     }
 
-    pub fn translation(&self, xoff: f64, yoff: f64) -> Result<Self, Box<dyn Error>> {
+    pub fn translation(&self, xoff: f64, yoff: f64) -> Result<Self, MapEngineError> {
         let geo = [1.0, 0.0, xoff, 0.0, 1.0, yoff];
         Self::new(&geo)
     }

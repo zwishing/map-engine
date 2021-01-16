@@ -1,9 +1,10 @@
 use crate::affine::GeoTransform;
+use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
+use gdal::raster::GdalType;
 use gdal::Dataset;
 // use itertools::Itertools;
 use rulinalg::matrix::{BaseMatrix, Matrix};
-use std::error::Error;
 use std::f64::consts::PI;
 use std::ops::Div;
 use std::os::raw::c_int;
@@ -167,7 +168,10 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
     Window::new(row_off, col_off, out_size, out_size)
 }
 
-fn try_overview(src: &Dataset, win: &Window, factor: f64) -> Result<Matrix<f64>, Box<dyn Error>> {
+fn try_overview<N>(src: &Dataset, win: &Window, factor: f64) -> Result<Matrix<N>, MapEngineError>
+where
+    N: GdalType + Copy,
+{
     let tile_size = TILE_SIZE as usize;
     let req_overview = factor.log2().floor() as u32;
     let (band, new_win) = if req_overview >= 1 {
@@ -189,7 +193,7 @@ fn try_overview(src: &Dataset, win: &Window, factor: f64) -> Result<Matrix<f64>,
     };
     dbg!(band.size());
     dbg!(new_win);
-    let d = band.read_as::<f64>(
+    let d = band.read_as::<N>(
         (new_win.col_off, new_win.row_off),
         (new_win.width as usize, new_win.height as usize),
         (tile_size, tile_size),
@@ -198,7 +202,10 @@ fn try_overview(src: &Dataset, win: &Window, factor: f64) -> Result<Matrix<f64>,
     Ok(data)
 }
 
-pub fn read_tile(path: &Path, tile: &Tile) -> Result<Matrix<f64>, Box<dyn Error>> {
+pub fn read_tile<N>(path: &Path, tile: &Tile) -> Result<Matrix<N>, MapEngineError>
+where
+    N: GdalType + Copy,
+{
     // let tile_size = TILE_SIZE as usize;
     let mercator = GlobalMercator::new(TILE_SIZE);
     let src = Dataset::open(path)?;
