@@ -174,22 +174,20 @@ where
 {
     let tile_size = TILE_SIZE as usize;
     let req_overview = factor.log2().floor() as u32;
+    let band = src.rasterband(1)?;
     let (band, new_win) = if req_overview >= 1 {
-        let overview_in_file = src.overview_count(1)? as u32;
+        let overview_in_file = band.overview_count()? as u32;
         if req_overview <= overview_in_file {
             dbg!(format!("Using overview: {}", req_overview - 1));
             let new_win = win / factor;
-            (
-                src.overview_get(1isize, (req_overview - 1) as isize)?,
-                new_win,
-            )
+            (band.overview((req_overview - 1) as isize)?, new_win)
         } else {
             dbg!("Not using overview");
-            (src.rasterband(1)?, *win)
+            (band, *win)
         }
     } else {
         dbg!("Not using overview");
-        (src.rasterband(1)?, *win)
+        (band, *win)
     };
     dbg!(band.size());
     dbg!(new_win);
