@@ -1,7 +1,7 @@
 use crate::affine::GeoTransform;
 use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
-use gdal::raster::GdalType;
+use gdal::raster::{GdalType, ResampleAlg};
 use gdal::Dataset;
 // use itertools::Itertools;
 use rulinalg::matrix::{BaseMatrix, Matrix};
@@ -168,7 +168,12 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
     Window::new(row_off, col_off, out_size, out_size)
 }
 
-fn try_overview<N>(src: &Dataset, win: &Window, factor: f64) -> Result<Matrix<N>, MapEngineError>
+fn try_overview<N>(
+    src: &Dataset,
+    win: &Window,
+    factor: f64,
+    e_resample_alg: Option<ResampleAlg>,
+) -> Result<Matrix<N>, MapEngineError>
 where
     N: GdalType + Copy,
 {
@@ -195,12 +200,17 @@ where
         (new_win.col_off, new_win.row_off),
         (new_win.width as usize, new_win.height as usize),
         (tile_size, tile_size),
+        e_resample_alg,
     )?;
     let data = Matrix::new(tile_size, tile_size, d.data);
     Ok(data)
 }
 
-pub fn read_tile<N>(path: &Path, tile: &Tile) -> Result<Matrix<N>, MapEngineError>
+pub fn read_tile<N>(
+    path: &Path,
+    tile: &Tile,
+    e_resample_alg: Option<ResampleAlg>,
+) -> Result<Matrix<N>, MapEngineError>
 where
     N: GdalType + Copy,
 {
@@ -222,6 +232,6 @@ where
     // dbg!(&req_overview);
     // dbg!(&win);
 
-    let data = try_overview(&src, &win, req_overview as f64);
+    let data = try_overview(&src, &win, req_overview as f64, e_resample_alg);
     data
 }
