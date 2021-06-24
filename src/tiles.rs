@@ -4,6 +4,7 @@ use crate::mercator::GlobalMercator;
 use gdal::raster::{GdalType, ResampleAlg};
 use gdal::Dataset;
 use rulinalg::matrix::{BaseMatrix, Matrix};
+use std::convert::TryInto;
 use std::f64::consts::PI;
 use std::ops::Div;
 use std::os::raw::c_int;
@@ -123,6 +124,14 @@ impl Window {
             height,
         }
     }
+
+    pub fn toranges(self) -> ((isize, isize), (isize, isize)) {
+        return (
+            (self.col_off, self.col_off + self.width as isize),
+            (self.row_off, self.row_off + self.height as isize),
+        );
+    }
+
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
     // pub fn from_bounds(
     //     self,
@@ -154,6 +163,43 @@ impl Div<f64> for &Window {
             (self.height as f64 / rhs).ceil() as u32,
         )
     }
+}
+
+pub fn intersection(windows: Vec<Window>) -> Option<Window> {
+    let row_start = windows
+        .iter()
+        .map(|w| w.toranges().0 .0)
+        .collect::<Vec<isize>>();
+    let row_start = row_start.iter().max()?;
+    let row_stop = windows
+        .iter()
+        .map(|w| w.toranges().0 .1)
+        .collect::<Vec<isize>>();
+    let row_stop = row_stop.iter().min()?;
+    let col_start = windows
+        .iter()
+        .map(|w| w.toranges().1 .0)
+        .collect::<Vec<isize>>();
+    let col_start = col_start.iter().max()?;
+    let col_stop = windows
+        .iter()
+        .map(|w| w.toranges().1 .1)
+        .collect::<Vec<isize>>();
+    let col_stop = col_stop.iter().min()?;
+
+    let width: Result<u32, _> = (col_stop - col_start).try_into();
+    let height: Result<u32, _> = (row_stop - row_start).try_into();
+    if width.is_err() || height.is_err() {
+        return None;
+    }
+    let width = width.unwrap();
+    let height = height.unwrap();
+
+    if width == 0 || height == 0 {
+        return None;
+    }
+
+    Some(Window::new(*col_start, *row_start, width, height))
 }
 
 pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
