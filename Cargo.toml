@@ -7,11 +7,9 @@ edition = "2018"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-anyhow = "1.0"
 async-std = { version = "1.6.5", features = ["attributes"] }
 # gdal = "0"
-gdal = { path = "/home/sergei/Downloads/georust/gdal"}
-itertools = "0.10.0"
+gdal = { git = "https://github.com/georust/gdal", rev = "bf0d79dcff0487c3e0f3aa211872e15d60756153"}
 libc = "0.2"
 rulinalg = "0.4"
 serde = { version = "1", features = ["derive"] }

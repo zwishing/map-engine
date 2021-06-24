@@ -1,6 +1,4 @@
 #[macro_use]
-extern crate itertools;
-#[macro_use]
 extern crate rulinalg;
 // use std::path::Path;
 

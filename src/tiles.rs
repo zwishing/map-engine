@@ -3,7 +3,6 @@ use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
 use gdal::raster::{GdalType, ResampleAlg};
 use gdal::Dataset;
-// use itertools::Itertools;
 use rulinalg::matrix::{BaseMatrix, Matrix};
 use std::f64::consts::PI;
 use std::ops::Div;
@@ -178,27 +177,27 @@ where
     N: GdalType + Copy,
 {
     let tile_size = TILE_SIZE as usize;
-    let req_overview = factor.log2().floor() as u32;
     let band = src.rasterband(1)?;
-    let (band, new_win) = if req_overview >= 1 {
-        let overview_in_file = band.overview_count()? as u32;
-        if req_overview <= overview_in_file {
-            dbg!(format!("Using overview: {}", req_overview - 1));
-            let new_win = win / factor;
-            (band.overview((req_overview - 1) as isize)?, new_win)
-        } else {
-            dbg!("Not using overview");
-            (band, *win)
-        }
-    } else {
-        dbg!("Not using overview");
-        (band, *win)
-    };
-    dbg!(band.size());
-    dbg!(new_win);
+    // let req_overview = factor.log2().floor() as u32;
+    // let (band, new_win) = if req_overview >= 1 {
+    //     let overview_in_file = band.overview_count()? as u32;
+    //     if req_overview <= overview_in_file {
+    //         dbg!(format!("Using overview: {}", req_overview - 1));
+    //         let new_win = win / factor;
+    //         (band.overview((req_overview - 1) as isize)?, new_win)
+    //     } else {
+    //         dbg!("Not using overview");
+    //         (band, *win)
+    //     }
+    // } else {
+    //     dbg!("Not using overview");
+    //     (band, *win)
+    // };
     let d = band.read_as::<N>(
-        (new_win.col_off, new_win.row_off),
-        (new_win.width as usize, new_win.height as usize),
+        // (new_win.col_off, new_win.row_off),
+        // (new_win.width as usize, new_win.height as usize),
+        (win.col_off, win.row_off),
+        (win.width as usize, win.height as usize),
         (tile_size, tile_size),
         e_resample_alg,
     )?;
@@ -221,8 +220,6 @@ where
     let geo = GeoTransform::new(&geo)?.to_gdal();
     let res = geo.geo[0];
     let orig_zoom = mercator.zoom_for_pixel_size(&res);
-    dbg!(orig_zoom);
-    dbg!(tile.z);
     let req_overview = 2f64.powf((orig_zoom as f64) - tile.z as f64);
     let win = tile2win(&tile, &geo, &req_overview);
 
