@@ -1,8 +1,9 @@
 use crate::affine::GeoTransform;
 use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
-use gdal::raster::{GdalType, ResampleAlg};
+use gdal::raster::{GDALDataType, GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
+use num_traits::Num;
 use rulinalg::matrix::{BaseMatrix, Matrix};
 use std::convert::TryInto;
 use std::f64::consts::PI;
@@ -111,12 +112,12 @@ pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
 pub struct Window {
     row_off: isize,
     col_off: isize,
-    width: u32,
-    height: u32,
+    width: usize,
+    height: usize,
 }
 
 impl Window {
-    pub fn new(row_off: isize, col_off: isize, width: u32, height: u32) -> Self {
+    pub fn new(row_off: isize, col_off: isize, width: usize, height: usize) -> Self {
         Window {
             row_off,
             col_off,
@@ -159,8 +160,8 @@ impl Div<f64> for &Window {
         Window::new(
             (self.row_off as f64 / rhs).floor() as isize,
             (self.col_off as f64 / rhs).floor() as isize,
-            (self.width as f64 / rhs).ceil() as u32,
-            (self.height as f64 / rhs).ceil() as u32,
+            (self.width as f64 / rhs).ceil() as usize,
+            (self.height as f64 / rhs).ceil() as usize,
         )
     }
 }
@@ -187,8 +188,8 @@ pub fn intersection(windows: Vec<Window>) -> Option<Window> {
         .collect::<Vec<isize>>();
     let col_stop = col_stop.iter().min()?;
 
-    let width: Result<u32, _> = (col_stop - col_start).try_into();
-    let height: Result<u32, _> = (row_stop - row_start).try_into();
+    let width: Result<usize, _> = (col_stop - col_start).try_into();
+    let height: Result<usize, _> = (row_stop - row_start).try_into();
     if width.is_err() || height.is_err() {
         return None;
     }
@@ -209,12 +210,12 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
     let tile_size = TILE_SIZE as f64;
     let row_off: isize = (((row as f64) / tile_size).round() as isize) * (tile_size as isize);
     let col_off: isize = (((col as f64) / tile_size).round() as isize) * (tile_size as isize);
-    let out_size = (tile_size * overview).ceil() as u32;
+    let out_size = (tile_size * overview).ceil() as usize;
     Window::new(row_off, col_off, out_size, out_size)
 }
 
 fn try_overview<N>(
-    src: &Dataset,
+    band: &RasterBand,
     win: &Window,
     factor: f64,
     e_resample_alg: Option<ResampleAlg>,
@@ -223,7 +224,6 @@ where
     N: GdalType + Copy,
 {
     let tile_size = TILE_SIZE as usize;
-    let band = src.rasterband(1)?;
     // let req_overview = factor.log2().floor() as u32;
     // let (band, new_win) = if req_overview >= 1 {
     //     let overview_in_file = band.overview_count()? as u32;
@@ -257,7 +257,7 @@ pub fn read_tile<N>(
     e_resample_alg: Option<ResampleAlg>,
 ) -> Result<Matrix<N>, MapEngineError>
 where
-    N: GdalType + Copy,
+    N: GdalType + Copy + Num,
 {
     // let tile_size = TILE_SIZE as usize;
     let mercator = GlobalMercator::new(TILE_SIZE);
@@ -270,11 +270,27 @@ where
     let win = tile2win(&tile, &geo, &req_overview);
 
     // dbg!(&tile);
-    // dbg!(&res);
+    // dbg!(&res);:w
+    //
     // dbg!(&orig_zoom);
     // dbg!(&req_overview);
     // dbg!(&win);
 
-    let data = try_overview(&src, &win, req_overview as f64, e_resample_alg);
+    let band = src.rasterband(1)?;
+
+    let (raster_w, raster_h) = src.raster_size();
+    let raster_win = Window::new(0, 0, raster_w, raster_h);
+    if intersection(vec![raster_win, win]).is_none() {
+        let m: Matrix<N> = match band.no_data_value() {
+            None => Matrix::zeros(win.width, win.height),
+            Some(no_data) => {
+                // let n_d: N = no_data;
+                Matrix::ones(win.width, win.height) // * no_data
+            }
+        };
+        return Ok(m);
+    }
+
+    let data = try_overview(&band, &win, req_overview as f64, e_resample_alg);
     data
 }

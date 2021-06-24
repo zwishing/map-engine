@@ -168,9 +168,11 @@ async fn test_no_intersection() {
 }
 
 #[async_std::test]
-async fn test_read_tile_out_of_range() {
+async fn test_read_tile_completely_out_of_range() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
-    let tile = Tile::new(76, 156, 8);
-    let arr: Result<Matrix<f64>, MapEngineError> = read_tile(&path, &tile, None);
-    assert!(arr.is_err());
+    let tile = Tile::new(303, 624, 10);
+    let arr: Matrix<f64> = read_tile(&path, &tile, None).unwrap();
+    assert_eq!((arr.rows(), arr.cols()), (256, 256));
+    let expected = Matrix::<f64>::zeros(256, 256);
+    assert_eq!(arr, expected);
 }
