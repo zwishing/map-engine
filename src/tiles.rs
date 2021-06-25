@@ -3,11 +3,11 @@ use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
 use gdal::raster::{GDALDataType, GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
+use ndarray::{arr2, Array2};
 use num_traits::Num;
-use rulinalg::matrix::{BaseMatrix, Matrix};
 use std::convert::TryInto;
 use std::f64::consts::PI;
-use std::ops::Div;
+use std::ops::{Div, Mul};
 use std::os::raw::c_int;
 use std::path::Path;
 
@@ -219,7 +219,7 @@ fn try_overview<N>(
     win: &Window,
     factor: f64,
     e_resample_alg: Option<ResampleAlg>,
-) -> Result<Matrix<N>, MapEngineError>
+) -> Result<Array2<N>, MapEngineError>
 where
     N: GdalType + Copy,
 {
@@ -247,17 +247,35 @@ where
         (tile_size, tile_size),
         e_resample_alg,
     )?;
-    let data = Matrix::new(tile_size, tile_size, d.data);
+    let data = ndarray::Array::from_iter(d.data)
+        .into_shape((tile_size, tile_size))
+        .unwrap();
     Ok(data)
+}
+
+fn try_boundless<N>(src: &Dataset, band: &RasterBand, win: &Window) -> Option<Array2<N>>
+where
+    N: GdalType + Copy + Mul<f64, Output = N> + num_traits::Zero + num_traits::One,
+{
+    let (raster_w, raster_h) = src.raster_size();
+    let raster_win = Window::new(0, 0, raster_w, raster_h);
+    if intersection(vec![raster_win, *win]).is_none() {
+        let m = match band.no_data_value() {
+            None => ndarray::Array2::<N>::zeros((win.width, win.height)),
+            Some(no_data) => Array2::<N>::ones((win.width, win.height)) * no_data,
+        };
+        return Some(m);
+    };
+    None
 }
 
 pub fn read_tile<N>(
     path: &Path,
     tile: &Tile,
     e_resample_alg: Option<ResampleAlg>,
-) -> Result<Matrix<N>, MapEngineError>
+) -> Result<Array2<N>, MapEngineError>
 where
-    N: GdalType + Copy + Num,
+    N: GdalType + Copy + Mul<f64, Output = N> + num_traits::Zero + num_traits::One,
 {
     // let tile_size = TILE_SIZE as usize;
     let mercator = GlobalMercator::new(TILE_SIZE);
@@ -276,19 +294,12 @@ where
     // dbg!(&req_overview);
     // dbg!(&win);
 
+    // TODO: Iterate all bands
     let band = src.rasterband(1)?;
 
-    let (raster_w, raster_h) = src.raster_size();
-    let raster_win = Window::new(0, 0, raster_w, raster_h);
-    if intersection(vec![raster_win, win]).is_none() {
-        let m: Matrix<N> = match band.no_data_value() {
-            None => Matrix::zeros(win.width, win.height),
-            Some(no_data) => {
-                // let n_d: N = no_data;
-                Matrix::ones(win.width, win.height) // * no_data
-            }
-        };
-        return Ok(m);
+    let data = try_boundless(&src, &band, &win);
+    if data.is_some() {
+        return Ok(data.unwrap());
     }
 
     let data = try_overview(&band, &win, req_overview as f64, e_resample_alg);

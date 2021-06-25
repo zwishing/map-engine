@@ -1,7 +1,3 @@
-#[macro_use]
-extern crate rulinalg;
-// use std::path::Path;
-
 #[cfg(test)]
 mod tests;
 
