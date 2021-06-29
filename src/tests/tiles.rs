@@ -1,6 +1,6 @@
 use gdal::raster::ResampleAlg;
 use gdal::Dataset;
-use ndarray::{s, Array, ArrayBase, Dim, OwnedRepr};
+use ndarray::{s, Array, Array2, ArrayBase, Dim, OwnedRepr};
 use std::path::Path;
 
 use crate::tiles::{intersection, read_tile, tile, try_boundless, xy, Tile, Window};
@@ -261,6 +261,7 @@ async fn test_read_tile_larger_than_range() {
 }
 
 #[async_std::test]
+#[should_panic(expected = "called `Option::unwrap()` on a `None` value")]
 async fn test_non_intersecting_returns_no_data_tile() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     let src = Dataset::open(path).unwrap();
@@ -269,6 +270,8 @@ async fn test_non_intersecting_returns_no_data_tile() {
     let arr: My2Df = try_boundless(&src, &band, &win, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
 
-    // TODO: how to check that non-intersecting raster/tile returns a
-    // tile of `no_data_value`?
+    // TODO: this panics because it seems that there's no `no_data_value` for this TIFF?
+    let no_data_value = band.no_data_value().unwrap();
+    let expected = Array2::<f64>::ones((256, 256)) * no_data_value;
+    assert_eq!(arr, expected);
 }
