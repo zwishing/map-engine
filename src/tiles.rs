@@ -285,10 +285,16 @@ where
             let data = Array::from_iter(d.data)
                 .into_shape((TILE_SIZE / factor, TILE_SIZE / factor))
                 .unwrap();
-            let col_off =
-                (TILE_SIZE as f64 * (win.col_off.abs() as f64 / win.width as f64)).trunc() as usize;
-            let row_off = (TILE_SIZE as f64 * (win.row_off.abs() as f64 / win.height as f64))
-                .trunc() as usize;
+            let col_off = if win.col_off < 0 {
+                (TILE_SIZE as f64 * (win.col_off.abs() as f64 / win.width as f64)).trunc() as usize
+            } else {
+                0
+            };
+            let row_off = if win.row_off < 0 {
+                (TILE_SIZE as f64 * (win.row_off.abs() as f64 / win.height as f64)).trunc() as usize
+            } else {
+                0
+            };
             container_arr
                 .slice_mut(s![
                     row_off..(row_off + data.shape()[0]),

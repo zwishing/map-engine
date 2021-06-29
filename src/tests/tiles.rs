@@ -175,6 +175,22 @@ async fn test_try_boundless() {
     let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     assert_eq!(arr.slice(s![126..129, 190..193]), expected);
+    // Read bottom-right 1/4 of the image
+    let win = Window::new(256, 256, 2048, 2048);
+    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    assert_eq!(arr.shape(), &[256, 256]);
+    let expected = Array::from_iter([2251., 2242., 0.,
+                                     2251., 2259., 0.,
+                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    assert_eq!(arr.slice(s![30..33, 30..33]), expected);
+    // Read bottom-left 1/4 of the image
+    let win = Window::new(-1792, 256, 2048, 2048);
+    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    assert_eq!(arr.shape(), &[256, 256]);
+    let expected = Array::from_iter([0., 3528., 3565.,
+                                     0., 3388., 3337.,
+                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 }
 
 #[async_std::test]
