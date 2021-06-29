@@ -7,10 +7,13 @@ use gdal::Dataset;
 use ndarray::{s, Array, Array2};
 use std::cmp;
 use std::f64::consts::PI;
-use std::ops::{Div, Mul};
+use std::ops::Div;
 use std::path::Path;
 
+use std::convert::TryFrom;
+
 const RE: f64 = 6378137.0;
+#[allow(dead_code)]
 const EPSILON: f64 = 1e-14;
 // const LL_EPSILON: f64 = 1e-11;
 const TILE_SIZE: usize = 256;
@@ -278,6 +281,7 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
     Window::new(col_off, row_off, out_size, out_size)
 }
 
+#[allow(dead_code)]
 fn try_overview<N>(
     band: &RasterBand,
     win: &Window,
@@ -316,6 +320,7 @@ where
     Ok(data)
 }
 
+#[allow(dead_code)]
 pub fn try_boundless<N>(
     src: &Dataset,
     band: &RasterBand,
@@ -323,13 +328,19 @@ pub fn try_boundless<N>(
     e_resample_alg: Option<ResampleAlg>,
 ) -> Option<Array2<N>>
 where
-    N: GdalType + Copy + Mul<f64, Output = N> + num_traits::Zero + num_traits::One,
+    N: GdalType + Copy + num_traits::Zero + num_traits::One,
+    N: TryFrom<f64> + TryFrom<f32>,
+    N: ndarray::ScalarOperand,
 {
     let (raster_w, raster_h) = src.raster_size();
     let raster_win = Window::new(0, 0, raster_w, raster_h);
     let mut container_arr = match band.no_data_value() {
         None => Array2::<N>::zeros((TILE_SIZE, TILE_SIZE)),
-        Some(no_data) => Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * no_data,
+        Some(zero_value) => {
+            let zero_value = N::try_from(zero_value).ok()?;
+
+            Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * zero_value
+        }
     };
 
     let inter = intersection(&[raster_win, *win]);
@@ -375,13 +386,16 @@ where
     Some(container_arr)
 }
 
+#[allow(dead_code)]
 pub fn read_tile<N>(
     path: &Path,
     tile: &Tile,
     e_resample_alg: Option<ResampleAlg>,
 ) -> Result<Array2<N>, MapEngineError>
 where
-    N: GdalType + Copy + Mul<f64, Output = N> + num_traits::Zero + num_traits::One,
+    N: GdalType + Copy + num_traits::Zero + num_traits::One,
+    N: TryFrom<f64> + TryFrom<f32>,
+    N: ndarray::ScalarOperand,
 {
     // let tile_size = TILE_SIZE as usize;
     let mercator = GlobalMercator::new(TILE_SIZE);

@@ -259,3 +259,16 @@ async fn test_read_tile_larger_than_range() {
         .unwrap();
     assert_eq!(arr.slice(s![62..65, 62..65]), expected);
 }
+
+#[async_std::test]
+async fn test_non_intersecting_returns_no_data_tile() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let src = Dataset::open(path).unwrap();
+    let band = src.rasterband(1).unwrap();
+    let win = Window::new(2048, 2048, 4096, 4096);
+    let arr: My2Df = try_boundless(&src, &band, &win, None).unwrap();
+    assert_eq!(arr.shape(), &[256, 256]);
+
+    // TODO: how to check that non-intersecting raster/tile returns a
+    // tile of `no_data_value`?
+}
