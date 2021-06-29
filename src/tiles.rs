@@ -3,7 +3,7 @@ use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
 use gdal::raster::{GDALDataType, GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
-use ndarray::{arr2, Array2};
+use ndarray::{s, Array, Array2};
 use num_traits::Num;
 use std::convert::TryInto;
 use std::f64::consts::PI;
@@ -14,7 +14,7 @@ use std::path::Path;
 const RE: f64 = 6378137.0;
 const EPSILON: f64 = 1e-14;
 const LL_EPSILON: f64 = 1e-11;
-const TILE_SIZE: u32 = 256;
+const TILE_SIZE: usize = 256;
 
 #[derive(Debug, PartialEq)]
 pub struct Tile {
@@ -110,17 +110,17 @@ pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
 
 #[derive(Debug, PartialEq, Copy, Clone)]
 pub struct Window {
-    row_off: isize,
     col_off: isize,
+    row_off: isize,
     width: usize,
     height: usize,
 }
 
 impl Window {
-    pub fn new(row_off: isize, col_off: isize, width: usize, height: usize) -> Self {
+    pub fn new(col_off: isize, row_off: isize, width: usize, height: usize) -> Self {
         Window {
-            row_off,
             col_off,
+            row_off,
             width,
             height,
         }
@@ -158,15 +158,15 @@ impl Div<f64> for &Window {
 
     fn div(self, rhs: f64) -> Window {
         Window::new(
-            (self.row_off as f64 / rhs).floor() as isize,
             (self.col_off as f64 / rhs).floor() as isize,
+            (self.row_off as f64 / rhs).floor() as isize,
             (self.width as f64 / rhs).ceil() as usize,
             (self.height as f64 / rhs).ceil() as usize,
         )
     }
 }
 
-pub fn intersection(windows: Vec<Window>) -> Option<Window> {
+pub fn intersection(windows: &[Window]) -> Option<Window> {
     let row_start = windows
         .iter()
         .map(|w| w.toranges().0 .0)
@@ -211,7 +211,7 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
     let row_off: isize = (((row as f64) / tile_size).round() as isize) * (tile_size as isize);
     let col_off: isize = (((col as f64) / tile_size).round() as isize) * (tile_size as isize);
     let out_size = (tile_size * overview).ceil() as usize;
-    Window::new(row_off, col_off, out_size, out_size)
+    Window::new(col_off, row_off, out_size, out_size)
 }
 
 fn try_overview<N>(
@@ -223,7 +223,6 @@ fn try_overview<N>(
 where
     N: GdalType + Copy,
 {
-    let tile_size = TILE_SIZE as usize;
     // let req_overview = factor.log2().floor() as u32;
     // let (band, new_win) = if req_overview >= 1 {
     //     let overview_in_file = band.overview_count()? as u32;
@@ -244,29 +243,64 @@ where
         // (new_win.width as usize, new_win.height as usize),
         (win.col_off, win.row_off),
         (win.width as usize, win.height as usize),
-        (tile_size, tile_size),
+        (TILE_SIZE, TILE_SIZE),
         e_resample_alg,
     )?;
-    let data = ndarray::Array::from_iter(d.data)
-        .into_shape((tile_size, tile_size))
+    let data = Array::from_iter(d.data)
+        .into_shape((TILE_SIZE, TILE_SIZE))
         .unwrap();
     Ok(data)
 }
 
-fn try_boundless<N>(src: &Dataset, band: &RasterBand, win: &Window) -> Option<Array2<N>>
+pub fn try_boundless<N>(
+    src: &Dataset,
+    band: &RasterBand,
+    win: &Window,
+    e_resample_alg: Option<ResampleAlg>,
+) -> Option<Array2<N>>
 where
     N: GdalType + Copy + Mul<f64, Output = N> + num_traits::Zero + num_traits::One,
 {
     let (raster_w, raster_h) = src.raster_size();
     let raster_win = Window::new(0, 0, raster_w, raster_h);
-    if intersection(vec![raster_win, *win]).is_none() {
-        let m = match band.no_data_value() {
-            None => ndarray::Array2::<N>::zeros((win.width, win.height)),
-            Some(no_data) => Array2::<N>::ones((win.width, win.height)) * no_data,
-        };
-        return Some(m);
+    let inter = intersection(&[raster_win, *win]);
+    let mut container_arr = match band.no_data_value() {
+        None => Array2::<N>::zeros((TILE_SIZE, TILE_SIZE)),
+        Some(no_data) => Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * no_data,
     };
-    None
+    if inter.is_some() {
+        let inter = inter.unwrap();
+        if inter.height < win.height || inter.width < win.width {
+            // The image is smaller than the tile
+            let factor = win.width / inter.width;
+            let d = band
+                .read_as::<N>(
+                    (inter.col_off, inter.row_off),
+                    (inter.width, inter.height),
+                    (TILE_SIZE / factor, TILE_SIZE / factor),
+                    e_resample_alg,
+                )
+                .expect(format!("Cannot read window {:?} from {:?}", inter, src).as_str());
+
+            let data = Array::from_iter(d.data)
+                .into_shape((TILE_SIZE / factor, TILE_SIZE / factor))
+                .unwrap();
+            let col_off =
+                (TILE_SIZE as f64 * (win.col_off.abs() as f64 / win.width as f64)).trunc() as usize;
+            let row_off = (TILE_SIZE as f64 * (win.row_off.abs() as f64 / win.height as f64))
+                .trunc() as usize;
+            container_arr
+                .slice_mut(s![
+                    row_off..(row_off + data.shape()[0]),
+                    col_off..(col_off + data.shape()[1])
+                ])
+                .assign(&data);
+        } else {
+            // The image is larger than the tile. Return None to proceed normally (try_overview)
+            return None;
+        }
+    };
+    Some(container_arr)
 }
 
 pub fn read_tile<N>(
@@ -297,7 +331,7 @@ where
     // TODO: Iterate all bands
     let band = src.rasterband(1)?;
 
-    let data = try_boundless(&src, &band, &win);
+    let data = try_boundless(&src, &band, &win, e_resample_alg);
     if data.is_some() {
         return Ok(data.unwrap());
     }

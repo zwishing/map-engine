@@ -2,11 +2,11 @@ use std::f64::consts::PI;
 const MAXZOOMLEVEL: u32 = 32;
 
 pub struct GlobalMercator {
-    pub tile_size: u32,
+    pub tile_size: usize,
 }
 
 impl GlobalMercator {
-    pub fn new(tile_size: u32) -> Self {
+    pub fn new(tile_size: usize) -> Self {
         GlobalMercator { tile_size }
     }
 

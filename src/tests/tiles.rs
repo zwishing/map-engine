@@ -1,22 +1,9 @@
+use gdal::Dataset;
 use gdal::raster::{ResampleAlg};
-use ndarray::{Array, ArrayBase, OwnedRepr};
-use ndarray::prelude::*;
+use ndarray::{s, Array, ArrayBase, OwnedRepr, Dim};
 use std::path::Path;
 
-use crate::tiles::{read_tile, tile, Tile, xy, Window, intersection};
-use crate::affine::GeoTransform;
-
-// #[async_std::test]
-// async fn read_window_from_raster_file() {
-//     let path = Path::new("src/tests/data/chile_oc_0_5cm_100m.tif");
-//     assert_eq!(path.exists(), true);
-//     let arr = read_window(path).unwrap();
-//     let band = arr.rasterband(1).unwrap();
-//     let geo = arr.geo_transform().unwrap();
-//     let geo_transform = GeoTransform::new(&geo);
-//     // let d = band.read_as::<f32>((0, 0), (5, 5), (5, 5)).unwrap();
-//     // print!("{:?}", geo);
-// }
+use crate::tiles::{read_tile, tile, Tile, xy, Window, intersection, try_boundless};
 
 #[async_std::test]
 async fn test_tile() {
@@ -38,7 +25,6 @@ async fn test_mercator_xy() {
 }
 
 type My2Df = ArrayBase<OwnedRepr<f64>, Dim<[usize; 2]>>;
-type My2Dint = ArrayBase<OwnedRepr<i32>, Dim<[usize; 2]>>;
 
 #[async_std::test]
 async fn test_read_tile_float() {
@@ -150,15 +136,15 @@ async fn test_read_tile_with_oversampling() {
 async fn test_intersection() {
     let win1 = Window::new(0, 1, 256, 256);
     let win2 = Window::new(200, 201, 256, 256);
-    let inter = intersection(vec![win1, win2]);
-    assert_eq!(inter, Some(Window::new(200, 201, 56, 56)))
+    let inter = intersection(&[win1, win2]);
+    assert_eq!(inter, Some(Window::new(201, 200, 56, 56)))
 }
 
 #[async_std::test]
 async fn test_no_intersection() {
     let win1 = Window::new(0, 0, 256, 256);
     let win2 = Window::new(256, 256, 256, 256);
-    let inter = intersection(vec![win1, win2]);
+    let inter = intersection(&[win1, win2]);
     assert_eq!(inter, None)
 }
 
@@ -171,3 +157,44 @@ async fn test_read_tile_completely_out_of_range() {
     let expected = Array::zeros((256, 256));
     assert_eq!(arr, expected);
 }
+
+#[async_std::test]
+async fn test_try_boundless() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let src = Dataset::open(path).unwrap();
+    let band = src.rasterband(1).unwrap();
+    // The whole image is 1/16 of the window size
+    let win = Window::new(0, 0, 2048, 2048); // quad row=0,col=0
+    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    assert_eq!(arr.shape(), &[256, 256]);
+    let expected = Array::from_iter([2251., 2242., 0.,
+                                     2251., 2259., 0.,
+                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    assert_eq!(arr.slice(s![62..65, 62..65]), expected);
+    let win = Window::new(-1024, -512, 2048, 2048); // quad row=1,col=2
+    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    assert_eq!(arr.shape(), &[256, 256]);
+    assert_eq!(arr.slice(s![126..129, 190..193]), expected);
+}
+
+#[async_std::test]
+async fn test_read_tile_larger_than_range() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    // The whole image is 1/4 of the window size.
+    let tile = Tile::new(76, 156, 8);
+    let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
+    assert_eq!(arr.shape(), &[256, 256]);
+    let expected = Array::from_iter([2283., 2218., 0.,
+                                     2312.0, 2226., 0.,
+                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    assert_eq!(arr.slice(s![126..129, 126..129]), expected);
+    // The whole image is 1/16 of the window size
+    let tile = Tile::new(38, 78, 7);
+    let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
+    assert_eq!(arr.shape(), &[256, 256]);
+    let expected = Array::from_iter([2251., 2242., 0.,
+                                     2251., 2259., 0.,
+                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    assert_eq!(arr.slice(s![62..65, 62..65]), expected);
+}
+
