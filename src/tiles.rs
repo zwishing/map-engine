@@ -268,44 +268,46 @@ where
         None => Array2::<N>::zeros((TILE_SIZE, TILE_SIZE)),
         Some(no_data) => Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * no_data,
     };
-    if inter.is_some() {
-        let inter = inter.unwrap();
-        if inter.height < win.height || inter.width < win.width {
-            // The image is smaller than the tile
-            let factor = win.width / inter.width;
-            let d = band
-                .read_as::<N>(
-                    (inter.col_off, inter.row_off),
-                    (inter.width, inter.height),
-                    (TILE_SIZE / factor, TILE_SIZE / factor),
-                    e_resample_alg,
-                )
-                .expect(format!("Cannot read window {:?} from {:?}", inter, src).as_str());
 
-            let data = Array::from_iter(d.data)
-                .into_shape((TILE_SIZE / factor, TILE_SIZE / factor))
-                .unwrap();
-            let col_off = if win.col_off < 0 {
-                (TILE_SIZE as f64 * (win.col_off.abs() as f64 / win.width as f64)).trunc() as usize
-            } else {
-                0
-            };
-            let row_off = if win.row_off < 0 {
-                (TILE_SIZE as f64 * (win.row_off.abs() as f64 / win.height as f64)).trunc() as usize
-            } else {
-                0
-            };
-            container_arr
-                .slice_mut(s![
-                    row_off..(row_off + data.shape()[0]),
-                    col_off..(col_off + data.shape()[1])
-                ])
-                .assign(&data);
-        } else {
-            // The image is larger than the tile. Return None to proceed normally (try_overview)
-            return None;
-        }
+    if inter.is_none() {
+        return Some(container_arr);
     };
+
+    let inter = inter.unwrap();
+    if inter.height >= win.height || inter.width >= win.width {
+        // The image is larger than the tile. Return None to proceed normally (try_overview)
+        return None;
+    }
+    // The image is smaller than the tile
+    let factor = win.width / inter.width;
+    let d = band
+        .read_as::<N>(
+            (inter.col_off, inter.row_off),
+            (inter.width, inter.height),
+            (TILE_SIZE / factor, TILE_SIZE / factor),
+            e_resample_alg,
+        )
+        .expect(format!("Cannot read window {:?} from {:?}", inter, src).as_str());
+
+    let data = Array::from_iter(d.data)
+        .into_shape((TILE_SIZE / factor, TILE_SIZE / factor))
+        .unwrap();
+    let col_off = if win.col_off < 0 {
+        (TILE_SIZE as f64 * (win.col_off.abs() as f64 / win.width as f64)).trunc() as usize
+    } else {
+        0
+    };
+    let row_off = if win.row_off < 0 {
+        (TILE_SIZE as f64 * (win.row_off.abs() as f64 / win.height as f64)).trunc() as usize
+    } else {
+        0
+    };
+    container_arr
+        .slice_mut(s![
+            row_off..(row_off + data.shape()[0]),
+            col_off..(col_off + data.shape()[1])
+        ])
+        .assign(&data);
     Some(container_arr)
 }
 
