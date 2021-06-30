@@ -13,7 +13,6 @@ use std::path::Path;
 use std::convert::TryFrom;
 
 const RE: f64 = 6378137.0;
-#[allow(dead_code)]
 const EPSILON: f64 = 1e-14;
 // const LL_EPSILON: f64 = 1e-11;
 const TILE_SIZE: usize = 256;
@@ -281,7 +280,6 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
     Window::new(col_off, row_off, out_size, out_size)
 }
 
-#[allow(dead_code)]
 fn try_overview<N>(
     band: &RasterBand,
     win: &Window,
@@ -320,7 +318,6 @@ where
     Ok(data)
 }
 
-#[allow(dead_code)]
 pub fn try_boundless<N>(
     src: &Dataset,
     band: &RasterBand,
@@ -386,7 +383,6 @@ where
     Some(container_arr)
 }
 
-#[allow(dead_code)]
 pub fn read_tile<N>(
     path: &Path,
     tile: &Tile,
