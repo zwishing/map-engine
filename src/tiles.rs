@@ -1,19 +1,17 @@
 use crate::affine::GeoTransform;
 use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
-use gdal::raster::{GDALDataType, GdalType, RasterBand, ResampleAlg};
+use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
 use ndarray::{s, Array, Array2};
-use num_traits::Num;
 use std::convert::TryInto;
 use std::f64::consts::PI;
 use std::ops::{Div, Mul};
-use std::os::raw::c_int;
 use std::path::Path;
 
 const RE: f64 = 6378137.0;
 const EPSILON: f64 = 1e-14;
-const LL_EPSILON: f64 = 1e-11;
+// const LL_EPSILON: f64 = 1e-11;
 const TILE_SIZE: usize = 256;
 
 #[derive(Debug, PartialEq)]
@@ -29,7 +27,7 @@ impl Tile {
     }
 
     pub fn to_tuple(&self) -> (u32, u32, u32) {
-        return (self.x, self.y, self.z);
+        (self.x, self.y, self.z)
     }
 
     pub fn ul(&self) -> (f64, f64) {
@@ -38,7 +36,7 @@ impl Tile {
         let lon_deg = (xtile as f64) / z2 * 360.0 - 180.0;
         let lat_rad = (PI * (1.0 - 2.0 * (ytile as f64) / z2)).sinh().atan();
         let lat_deg = lat_rad.to_degrees();
-        return (lon_deg, lat_deg);
+        (lon_deg, lat_deg)
     }
 }
 
@@ -51,14 +49,14 @@ pub fn xy(lng: f64, lat: f64) -> (f64, f64) {
     } else {
         RE * (PI * 0.25 + lat.to_radians() * 0.5).tan().ln()
     };
-    return (x, y);
+    (x, y)
 }
 
 fn _xy(lng: f64, lat: f64) -> (f64, f64) {
     let x = lng / 360.0 + 0.5;
     let sinlat = lat.to_radians().sin();
     let y = 0.5 - 0.25 * (sinlat + 1.0).ln() / (1.0 - sinlat) / std::f64::consts::PI;
-    return (x, y);
+    (x, y)
 }
 
 pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
@@ -127,10 +125,10 @@ impl Window {
     }
 
     pub fn toranges(self) -> ((isize, isize), (isize, isize)) {
-        return (
+        (
             (self.row_off, self.row_off + self.height as isize),
             (self.col_off, self.col_off + self.width as isize),
-        );
+        )
     }
 
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
@@ -216,7 +214,7 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
 fn try_overview<N>(
     band: &RasterBand,
     win: &Window,
-    factor: f64,
+    // factor: f64,
     e_resample_alg: Option<ResampleAlg>,
 ) -> Result<Array2<N>, MapEngineError>
 where
@@ -286,7 +284,7 @@ where
             (TILE_SIZE / factor, TILE_SIZE / factor),
             e_resample_alg,
         )
-        .expect(format!("Cannot read window {:?} from {:?}", inter, src).as_str());
+        .unwrap_or_else(|_| panic!("Cannot read window {:?} from {:?}", inter, src));
 
     let data = Array::from_iter(d.data)
         .into_shape((TILE_SIZE / factor, TILE_SIZE / factor))
@@ -339,10 +337,14 @@ where
     let band = src.rasterband(1)?;
 
     let data = try_boundless(&src, &band, &win, e_resample_alg);
-    if data.is_some() {
-        return Ok(data.unwrap());
+    if let Some(d) = data {
+        return Ok(d);
     }
 
-    let data = try_overview(&band, &win, req_overview as f64, e_resample_alg);
-    data
+    try_overview(
+        &band,
+        &win,
+        // req_overview as f64,
+        e_resample_alg,
+    )
 }

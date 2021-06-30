@@ -12,7 +12,7 @@ impl GlobalMercator {
 
     pub fn resolution(&self, zoom: &u32) -> f64 {
         let initial_resolution = 2.0 * PI * 6378137.0 / (self.tile_size as f64);
-        initial_resolution / (2u32.pow((*zoom).into()) as f64)
+        initial_resolution / (2u32.pow(*zoom) as f64)
     }
 
     pub fn zoom_for_pixel_size(&self, pixel_size: &f64) -> u32 {

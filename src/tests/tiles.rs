@@ -1,9 +1,9 @@
+use gdal::raster::ResampleAlg;
 use gdal::Dataset;
-use gdal::raster::{ResampleAlg};
-use ndarray::{s, Array, ArrayBase, OwnedRepr, Dim};
+use ndarray::{s, Array, ArrayBase, Dim, OwnedRepr};
 use std::path::Path;
 
-use crate::tiles::{read_tile, tile, Tile, xy, Window, intersection, try_boundless};
+use crate::tiles::{intersection, read_tile, tile, try_boundless, xy, Tile, Window};
 
 #[async_std::test]
 async fn test_tile() {
@@ -33,9 +33,11 @@ async fn test_read_tile_float() {
     let tile = Tile::new(304, 624, 10);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([3671., 3648., 3480.,
-                                     3696., 3821., 3807.,
-                                     3599., 3760., 3843.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([
+        3671., 3648., 3480., 3696., 3821., 3807., 3599., 3760., 3843.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
     assert_eq!(arr.slice(s![253..256, 253..256]), expected);
 }
 
@@ -46,7 +48,9 @@ async fn test_read_tile_int() {
     let tile = Tile::new(304, 624, 10);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([9., 6., 7., 5., 1., 7., 5., 8., 7.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([9., 6., 7., 5., 1., 7., 5., 8., 7.])
+        .into_shape((3, 3))
+        .unwrap();
     assert_eq!(arr.slice(s![253..256, 253..256]), expected);
 }
 
@@ -56,11 +60,13 @@ async fn test_read_tile_overview() {
     let tile = Tile::new(152, 312, 9);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2307., 2244., 2159.,
-                                     2304., 2234., 2170.,
-                                     2312., 2282., 2217.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([
+        2307., 2244., 2159., 2304., 2234., 2170., 2312., 2282., 2217.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
     assert_eq!(arr.slice(s![253..256, 253..256]), expected);
-    } 
+}
 
 #[async_std::test]
 async fn test_read_tile_overview_no_metadata() {
@@ -68,11 +74,13 @@ async fn test_read_tile_overview_no_metadata() {
     let tile = Tile::new(152, 312, 9);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2307., 2244., 2159.,
-                                     2304., 2234., 2170.,
-                                     2312., 2282., 2217.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([
+        2307., 2244., 2159., 2304., 2234., 2170., 2312., 2282., 2217.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
     assert_eq!(arr.slice(s![253..256, 253..256]), expected);
-    } 
+}
 
 #[async_std::test]
 async fn test_read_tile_overview_forced_resampling() {
@@ -86,9 +94,11 @@ async fn test_read_tile_overview_forced_resampling() {
     //                                   2304., 2234., 2170.,
     //                                   2312., 2282., 2217.]).into_shape((3, 3)).unwrap();
     // Expected if ResampleAlg::NearestNeighbour is being used
-    let expected = Array::from_iter([2314., 2184., 2193.,
-                                     2293., 2208., 2207.,
-                                     2315., 2269., 2256.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([
+        2314., 2184., 2193., 2293., 2208., 2207., 2315., 2269., 2256.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
 
     // Note that we can't force a resampling method if we have overviews.
     // GDAL always reads the overview!
@@ -102,11 +112,13 @@ async fn test_read_tile_no_overview() {
     let tile = Tile::new(152, 312, 9);
     let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2307., 2244., 2159.,
-                                     2304., 2234., 2170.,
-                                     2312., 2282., 2217.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([
+        2307., 2244., 2159., 2304., 2234., 2170., 2312., 2282., 2217.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
     assert_eq!(arr.slice(s![253..256, 253..256]), expected);
-    } 
+}
 
 #[async_std::test]
 async fn test_read_tile_no_overview_forced_resampling() {
@@ -114,11 +126,13 @@ async fn test_read_tile_no_overview_forced_resampling() {
     let tile = Tile::new(152, 312, 9);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2314., 2184., 2193.,
-                                     2293., 2208., 2207.,
-                                     2315., 2269., 2256.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([
+        2314., 2184., 2193., 2293., 2208., 2207., 2315., 2269., 2256.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
     assert_eq!(arr.slice(s![253..256, 253..256]), expected);
-    } 
+}
 
 #[async_std::test]
 async fn test_read_tile_with_oversampling() {
@@ -126,11 +140,13 @@ async fn test_read_tile_with_oversampling() {
     let tile = Tile::new(608, 1248, 11);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([3195., 3674., 3674.,
-                                     3459., 4019., 4019.,
-                                     3459., 4019., 4019.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([
+        3195., 3674., 3674., 3459., 4019., 4019., 3459., 4019., 4019.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
     assert_eq!(arr.slice(s![253..256, 253..256]), expected);
-    } 
+}
 
 #[async_std::test]
 async fn test_intersection() {
@@ -167,9 +183,9 @@ async fn test_try_boundless() {
     let win = Window::new(0, 0, 2048, 2048); // quad row=0,col=0
     let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2251., 2242., 0.,
-                                     2251., 2259., 0.,
-                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
+        .into_shape((3, 3))
+        .unwrap();
     assert_eq!(arr.slice(s![62..65, 62..65]), expected);
     let win = Window::new(-1024, -512, 2048, 2048); // quad row=1,col=2
     let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
@@ -179,17 +195,17 @@ async fn test_try_boundless() {
     let win = Window::new(256, 256, 2048, 2048);
     let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2251., 2242., 0.,
-                                     2251., 2259., 0.,
-                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
+        .into_shape((3, 3))
+        .unwrap();
     assert_eq!(arr.slice(s![30..33, 30..33]), expected);
     // Read bottom-left 1/4 of the image
     let win = Window::new(-1792, 256, 2048, 2048);
     let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([0., 4645., 4527.,
-                                     0., 4706., 4297.,
-                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([0., 4645., 4527., 0., 4706., 4297., 0., 0., 0.])
+        .into_shape((3, 3))
+        .unwrap();
     assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 }
 
@@ -200,17 +216,16 @@ async fn test_read_tile_larger_than_range() {
     let tile = Tile::new(76, 156, 8);
     let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2283., 2218., 0.,
-                                     2312.0, 2226., 0.,
-                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([2283., 2218., 0., 2312.0, 2226., 0., 0., 0., 0.])
+        .into_shape((3, 3))
+        .unwrap();
     assert_eq!(arr.slice(s![126..129, 126..129]), expected);
     // The whole image is 1/16 of the window size
     let tile = Tile::new(38, 78, 7);
     let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([2251., 2242., 0.,
-                                     2251., 2259., 0.,
-                                     0., 0., 0.]).into_shape((3, 3)).unwrap();
+    let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
+        .into_shape((3, 3))
+        .unwrap();
     assert_eq!(arr.slice(s![62..65, 62..65]), expected);
 }
-

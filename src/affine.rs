@@ -1,5 +1,4 @@
 use crate::errors::MapEngineError;
-use std::error::Error;
 use std::ops::Mul;
 
 #[derive(Debug, PartialEq)]
@@ -18,6 +17,7 @@ impl GeoTransform {
         }
     }
 
+    #[allow(clippy::many_single_char_names)]
     pub fn to_tuple(&self) -> (f64, f64, f64, f64, f64, f64) {
         let a = self.geo[0];
         let b = self.geo[1];
@@ -134,8 +134,8 @@ impl Mul<(f64, f64)> for &GeoTransform {
     fn mul(self, rhs: (f64, f64)) -> (f64, f64) {
         let (sa, sb, sc, sd, se, sf) = self.to_tuple();
         let (vx, vy) = rhs;
-        let vx: f64 = vx.into();
-        let vy: f64 = vy.into();
+        let vx: f64 = vx;
+        let vy: f64 = vy;
         (vx * sa + vy * sb + sc, vx * sd + vy * se + sf)
     }
 }
