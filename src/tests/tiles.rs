@@ -261,17 +261,17 @@ async fn test_read_tile_larger_than_range() {
 }
 
 #[async_std::test]
-#[should_panic(expected = "called `Option::unwrap()` on a `None` value")]
 async fn test_non_intersecting_returns_no_data_tile() {
-    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let path = Path::new("src/tests/data/categorical_optimised.tif");
     let src = Dataset::open(path).unwrap();
-    let band = src.rasterband(1).unwrap();
-    let win = Window::new(2048, 2048, 4096, 4096);
-    let arr: My2Df = try_boundless(&src, &band, &win, None).unwrap();
-    assert_eq!(arr.shape(), &[256, 256]);
+    let mut band = src.rasterband(1).unwrap();
 
-    // TODO: this panics because it seems that there's no `no_data_value` for this TIFF?
-    let no_data_value = band.no_data_value().unwrap();
-    let expected = Array2::<f64>::ones((256, 256)) * no_data_value;
+    // A window with no intersecting area, should return an array of no_data_value
+    let win = Window::new(2048, 2048, 4096, 4096);
+    band.set_no_data_value(2f64).unwrap();
+    let arr: My2Df = try_boundless(&src, &band, &win, None).unwrap();
+
+    // The resulting array only contains no_data_value
+    let expected = Array2::<f64>::ones((256, 256)) * 2f64;
     assert_eq!(arr, expected);
 }
