@@ -128,8 +128,8 @@ impl Window {
 
     pub fn toranges(self) -> ((isize, isize), (isize, isize)) {
         return (
-            (self.col_off, self.col_off + self.width as isize),
             (self.row_off, self.row_off + self.height as isize),
+            (self.col_off, self.col_off + self.width as isize),
         );
     }
 
@@ -199,7 +199,6 @@ pub fn intersection(windows: &[Window]) -> Option<Window> {
     if width == 0 || height == 0 {
         return None;
     }
-
     Some(Window::new(*col_start, *row_start, width, height))
 }
 

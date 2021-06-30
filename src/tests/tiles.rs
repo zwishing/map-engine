@@ -137,7 +137,7 @@ async fn test_intersection() {
     let win1 = Window::new(0, 1, 256, 256);
     let win2 = Window::new(200, 201, 256, 256);
     let inter = intersection(&[win1, win2]);
-    assert_eq!(inter, Some(Window::new(201, 200, 56, 56)))
+    assert_eq!(inter, Some(Window::new(200, 201, 56, 56)));
 }
 
 #[async_std::test]
@@ -145,7 +145,7 @@ async fn test_no_intersection() {
     let win1 = Window::new(0, 0, 256, 256);
     let win2 = Window::new(256, 256, 256, 256);
     let inter = intersection(&[win1, win2]);
-    assert_eq!(inter, None)
+    assert_eq!(inter, None);
 }
 
 #[async_std::test]
@@ -187,8 +187,8 @@ async fn test_try_boundless() {
     let win = Window::new(-1792, 256, 2048, 2048);
     let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
-    let expected = Array::from_iter([0., 3528., 3565.,
-                                     0., 3388., 3337.,
+    let expected = Array::from_iter([0., 4645., 4527.,
+                                     0., 4706., 4297.,
                                      0., 0., 0.]).into_shape((3, 3)).unwrap();
     assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 }
