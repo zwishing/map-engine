@@ -1,6 +1,7 @@
 use gdal::raster::ResampleAlg;
 use gdal::Dataset;
 use ndarray::{s, Array, Array2, ArrayBase, Dim, OwnedRepr};
+use num_traits::ToPrimitive;
 use std::path::Path;
 
 use crate::tiles::{intersection, read_tile, tile, try_boundless, xy, Tile, Window};
@@ -274,4 +275,9 @@ async fn test_non_intersecting_returns_no_data_tile() {
     // The resulting array only contains no_data_value
     let expected = Array2::<f64>::ones((256, 256)) * 2f64;
     assert_eq!(arr, expected);
+
+    let _arr2 = arr.mapv(|v| {
+        v.to_u8()
+            .unwrap_or(band.no_data_value().unwrap_or(0.0) as u8)
+    });
 }

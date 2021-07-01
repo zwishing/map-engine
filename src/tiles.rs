@@ -5,12 +5,11 @@ use crate::MAXZOOMLEVEL;
 use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
 use ndarray::{s, Array, Array2};
+use num_traits::{Num, NumCast};
 use std::cmp;
 use std::f64::consts::PI;
 use std::ops::Div;
 use std::path::Path;
-
-use std::convert::TryFrom;
 
 const RE: f64 = 6378137.0;
 const EPSILON: f64 = 1e-14;
@@ -325,18 +324,16 @@ pub fn try_boundless<N>(
     e_resample_alg: Option<ResampleAlg>,
 ) -> Option<Array2<N>>
 where
-    N: GdalType + Copy + num_traits::Zero + num_traits::One,
-    N: TryFrom<f64> + TryFrom<f32>,
+    N: GdalType + Copy + Num + NumCast,
     N: ndarray::ScalarOperand,
 {
     let (raster_w, raster_h) = src.raster_size();
     let raster_win = Window::new(0, 0, raster_w, raster_h);
     let mut container_arr = match band.no_data_value() {
         None => Array2::<N>::zeros((TILE_SIZE, TILE_SIZE)),
-        Some(zero_value) => {
-            let zero_value = N::try_from(zero_value).ok()?;
-
-            Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * zero_value
+        Some(val) => {
+            let val = N::from(val)?;
+            Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * val
         }
     };
 
@@ -389,8 +386,7 @@ pub fn read_tile<N>(
     e_resample_alg: Option<ResampleAlg>,
 ) -> Result<Array2<N>, MapEngineError>
 where
-    N: GdalType + Copy + num_traits::Zero + num_traits::One,
-    N: TryFrom<f64> + TryFrom<f32>,
+    N: GdalType + Copy + Num + NumCast,
     N: ndarray::ScalarOperand,
 {
     // let tile_size = TILE_SIZE as usize;
