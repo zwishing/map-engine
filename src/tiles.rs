@@ -14,7 +14,7 @@ use std::path::Path;
 const RE: f64 = 6378137.0;
 const EPSILON: f64 = 1e-14;
 // const LL_EPSILON: f64 = 1e-11;
-const TILE_SIZE: usize = 256;
+pub const TILE_SIZE: usize = 256;
 
 #[derive(Debug, PartialEq)]
 pub struct Tile {
