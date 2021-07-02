@@ -24,6 +24,30 @@ async fn test_mercator_xy() {
     assert_eq!(xy(lng, lat), (-15028131.257091932, 10018754.171394626));
 }
 
+#[async_std::test]
+async fn test_tile_parent() {
+    let tile = Tile::new(0, 0, 2);
+    assert_eq!(tile.parent(None), Tile::new(0, 0, 1));
+    assert_eq!(tile.parent(Some(0)), Tile::new(0, 0, 0));
+}
+
+#[async_std::test]
+async fn test_tile_children() {
+    let tile = Tile::new(0, 0, 0);
+    assert_eq!(
+        tile.children(None),
+        [
+            Tile::new(0, 0, 1),
+            Tile::new(1, 0, 1),
+            Tile::new(1, 1, 1),
+            Tile::new(0, 1, 1),
+        ]
+    );
+    let children2 = tile.children(Some(2));
+    assert_eq!(children2.len(), 16);
+    assert!(children2.iter().all(|t| t.z == 2));
+}
+
 type My2Df = ArrayBase<OwnedRepr<f64>, Dim<[usize; 2]>>;
 
 #[async_std::test]

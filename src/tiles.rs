@@ -38,6 +38,43 @@ impl Tile {
         let lat_deg = lat_rad.to_degrees();
         (lon_deg, lat_deg)
     }
+
+    pub fn parent(&self, zoom: Option<u32>) -> Self {
+        let target_zoom = zoom.unwrap_or(self.z - 1);
+        let mut return_tile = Tile::new(self.x, self.y, self.z);
+        while return_tile.z > target_zoom {
+            let (xtile, ytile, ztile) = (return_tile.x, return_tile.y, return_tile.z);
+            return_tile = if xtile % 2 == 0 && ytile % 2 == 0 {
+                Tile::new(xtile / 2, ytile / 2, ztile - 1)
+            } else if xtile % 2 == 0 {
+                Tile::new(xtile / 2, (ytile - 1) / 2, ztile - 1)
+            } else if xtile % 2 > 0 && ytile % 2 == 0 {
+                Tile::new((xtile - 1) / 2, ytile / 2, ztile - 1)
+            } else {
+                Tile::new((xtile - 1) / 2, (ytile - 1) / 2, ztile - 1)
+            };
+        }
+        return_tile
+    }
+    pub fn children(&self, zoom: Option<u32>) -> Vec<Self> {
+        let target_zoom = zoom.unwrap_or(self.z + 1);
+        let mut tiles = vec![Tile::new(self.x, self.y, self.z)];
+        while tiles[0].z < target_zoom {
+            tiles = tiles
+                .iter()
+                .map(|tile| {
+                    [
+                        Tile::new(tile.x * 2, tile.y * 2, tile.z + 1),
+                        Tile::new(tile.x * 2 + 1, tile.y * 2, tile.z + 1),
+                        Tile::new(tile.x * 2 + 1, tile.y * 2 + 1, tile.z + 1),
+                        Tile::new(tile.x * 2, tile.y * 2 + 1, tile.z + 1),
+                    ]
+                })
+                .flatten()
+                .collect()
+        }
+        tiles
+    }
 }
 
 pub fn xy(lng: f64, lat: f64) -> (f64, f64) {
