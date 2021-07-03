@@ -1,7 +1,6 @@
 use gdal::raster::ResampleAlg;
 use gdal::Dataset;
 use ndarray::{s, Array, Array2, ArrayBase, Dim, OwnedRepr};
-use num_traits::ToPrimitive;
 use std::path::Path;
 
 use crate::tiles::{intersection, read_tile, tile, try_boundless, xy, Tile, Window};
@@ -269,15 +268,47 @@ async fn test_non_intersecting_returns_no_data_tile() {
 
     // A window with no intersecting area, should return an array of no_data_value
     let win = Window::new(2048, 2048, 4096, 4096);
-    band.set_no_data_value(2f64).unwrap();
-    let arr: My2Df = try_boundless(&src, &band, &win, None).unwrap();
 
-    // The resulting array only contains no_data_value
-    let expected = Array2::<f64>::ones((256, 256)) * 2f64;
+    band.set_no_data_value(2f64).unwrap();
+    // Setting the return type to `Array2<f32>` makes the generic algorithm
+    // return the expected type.
+    let arr: Array2<f32> = try_boundless(&src, &band, &win, None).unwrap();
+
+    // Simulate an array of the same dimensions and values
+    let expected: Array2<f32> = Array2::ones((256, 256)) * 2f32;
     assert_eq!(arr, expected);
 
-    let _arr2 = arr.mapv(|v| {
-        v.to_u8()
-            .unwrap_or(band.no_data_value().unwrap_or(0.0) as u8)
-    });
+    // TODO: what's the story here? what do we want to achieve?
+    // let _arr2 = arr.mapv(|v| {
+    //     v.to_u8()
+    //         .unwrap_or(band.no_data_value().unwrap_or(0.0) as u8)
+    // });
+}
+
+#[async_std::test]
+async fn test_generic_function_returns_expected_type() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let src = Dataset::open(path).unwrap();
+    let band = src.rasterband(1).unwrap();
+    let win = Window::new(-1792, 256, 2048, 2048);
+
+    let arr: Array2<f32> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+
+    // Return types should be f32
+    let expected = Array::from_iter([
+        0.0f32, 4645.0f32, 4527.0f32, 0.0f32, 4706.0f32, 4297.0f32, 0.0f32, 0.0f32, 0.0f32,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
+    assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+    let arr: Array2<u32> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+
+    // Return types should be u32
+    let expected = Array::from_iter([
+        0u32, 4645u32, 4527u32, 0u32, 4706u32, 4297u32, 0u32, 0u32, 0u32,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
+    assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 }
