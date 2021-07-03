@@ -311,4 +311,7 @@ async fn test_generic_function_returns_expected_type() {
     .into_shape((3, 3))
     .unwrap();
     assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+    // Following code does not compile!, type annotations are needed!
+    // let arr: Array2<_> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
 }
