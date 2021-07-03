@@ -25,27 +25,33 @@ async fn test_mercator_xy() {
 }
 
 #[async_std::test]
-async fn test_tile_parent() {
+async fn test_tile_zoom_out() {
     let tile = Tile::new(0, 0, 2);
-    assert_eq!(tile.parent(None), Tile::new(0, 0, 1));
-    assert_eq!(tile.parent(Some(0)), Tile::new(0, 0, 0));
+    assert_eq!(tile.zoom_out(None).unwrap(), Tile::new(0, 0, 1));
+    assert_eq!(tile.zoom_out(Some(0)).unwrap(), Tile::new(0, 0, 0));
+    assert_eq!(tile.zoom_out(Some(3)).unwrap(), tile);
+    let tile = Tile::new(0, 0, 0);
+    assert_eq!(tile.zoom_out(None), None);
 }
 
 #[async_std::test]
-async fn test_tile_children() {
+async fn test_tile_zoom_in() {
     let tile = Tile::new(0, 0, 0);
     assert_eq!(
-        tile.children(None),
-        [
+        tile.zoom_in(None),
+        Some(vec![
             Tile::new(0, 0, 1),
             Tile::new(1, 0, 1),
             Tile::new(1, 1, 1),
             Tile::new(0, 1, 1),
-        ]
+        ])
     );
-    let children2 = tile.children(Some(2));
-    assert_eq!(children2.len(), 16);
-    assert!(children2.iter().all(|t| t.z == 2));
+    let children2 = tile.zoom_in(Some(2));
+    assert_eq!(children2.as_ref().unwrap().len(), 16);
+    assert!(children2.unwrap().iter().all(|t| t.z == 2));
+    let tile = Tile::new(0, 0, 32);
+    let children_max = tile.zoom_in(None);
+    assert_eq!(children_max, None);
 }
 
 type My2Df = ArrayBase<OwnedRepr<f64>, Dim<[usize; 2]>>;
@@ -53,7 +59,7 @@ type My2Df = ArrayBase<OwnedRepr<f64>, Dim<[usize; 2]>>;
 #[async_std::test]
 async fn test_read_tile_float() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
-    assert_eq!(path.exists(), true);
+    assert!(path.exists());
     let tile = Tile::new(304, 624, 10);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
@@ -68,7 +74,7 @@ async fn test_read_tile_float() {
 #[async_std::test]
 async fn test_read_tile_int() {
     let path = Path::new("src/tests/data/categorical_optimised.tif");
-    assert_eq!(path.exists(), true);
+    assert!(path.exists());
     let tile = Tile::new(304, 624, 10);
     let arr: My2Df = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);

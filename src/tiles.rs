@@ -1,6 +1,7 @@
 use crate::affine::GeoTransform;
 use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
+use crate::MAXZOOMLEVEL;
 use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
 use ndarray::{s, Array, Array2};
@@ -39,24 +40,33 @@ impl Tile {
         (lon_deg, lat_deg)
     }
 
-    pub fn parent(&self, zoom: Option<u32>) -> Self {
+    pub fn zoom_out(&self, zoom: Option<u32>) -> Option<Self> {
+        if self.z == 0 {
+            return None;
+        };
         let target_zoom = zoom.unwrap_or(self.z - 1);
         let mut return_tile = Tile::new(self.x, self.y, self.z);
         while return_tile.z > target_zoom {
             let (xtile, ytile, ztile) = (return_tile.x, return_tile.y, return_tile.z);
-            return_tile = if xtile % 2 == 0 && ytile % 2 == 0 {
-                Tile::new(xtile / 2, ytile / 2, ztile - 1)
-            } else if xtile % 2 == 0 {
-                Tile::new(xtile / 2, (ytile - 1) / 2, ztile - 1)
-            } else if xtile % 2 > 0 && ytile % 2 == 0 {
-                Tile::new((xtile - 1) / 2, ytile / 2, ztile - 1)
+            let newx = if xtile % 2 == 0 {
+                xtile / 2
             } else {
-                Tile::new((xtile - 1) / 2, (ytile - 1) / 2, ztile - 1)
+                (xtile - 1) / 2
             };
+            let newy = if ytile % 2 == 0 {
+                ytile / 2
+            } else {
+                (ytile - 1) / 2
+            };
+            let newz = ztile - 1;
+            return_tile = Tile::new(newx, newy, newz);
         }
-        return_tile
+        Some(return_tile)
     }
-    pub fn children(&self, zoom: Option<u32>) -> Vec<Self> {
+    pub fn zoom_in(&self, zoom: Option<u32>) -> Option<Vec<Self>> {
+        if self.z == MAXZOOMLEVEL {
+            return None;
+        }
         let target_zoom = zoom.unwrap_or(self.z + 1);
         let mut tiles = vec![Tile::new(self.x, self.y, self.z)];
         while tiles[0].z < target_zoom {
@@ -73,7 +83,7 @@ impl Tile {
                 .flatten()
                 .collect()
         }
-        tiles
+        Some(tiles)
     }
 }
 
