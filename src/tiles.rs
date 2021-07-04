@@ -4,7 +4,7 @@ use crate::mercator::GlobalMercator;
 use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
 use ndarray::{s, Array, Array2};
-use std::convert::TryInto;
+use std::cmp;
 use std::f64::consts::PI;
 use std::ops::{Div, Mul};
 use std::path::Path;
@@ -106,7 +106,7 @@ pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
 //         .flatten()
 // }
 
-#[derive(Debug, PartialEq, Copy, Clone)]
+#[derive(Debug, Default, PartialEq, Copy, Clone)]
 pub struct Window {
     col_off: isize,
     row_off: isize,
@@ -129,6 +129,10 @@ impl Window {
             (self.row_off, self.row_off + self.height as isize),
             (self.col_off, self.col_off + self.width as isize),
         )
+    }
+
+    pub fn is_zero(self) -> bool {
+        self.height == 0 || self.width == 0
     }
 
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
@@ -164,40 +168,56 @@ impl Div<f64> for &Window {
     }
 }
 
+//
+// Finds the intersection of 2 windows.
+//
+// This is a private function used as the inner block of the
+// reduce part of `intersection`.
+// Users of this API should use `intersection` function directly.
+fn intersection2(w0: Window, w1: Window) -> Window {
+    if w0.is_zero() || w1.is_zero() {
+        return Window::default();
+    }
+
+    let v0 = cmp::max(w0.col_off, w1.col_off);
+    let v1 = cmp::min(
+        w0.col_off + w0.width as isize,
+        w1.col_off + w1.width as isize,
+    );
+    if v0 >= v1 {
+        return Window::default();
+    }
+
+    let h0 = cmp::max(w0.row_off, w1.row_off);
+    let h1 = cmp::min(
+        w0.row_off + w0.height as isize,
+        w1.row_off + w1.height as isize,
+    );
+    if h0 >= h1 {
+        return Window::default();
+    }
+
+    Window {
+        col_off: v0,
+        row_off: h0,
+        width: (v1 - v0) as usize,
+        height: (h1 - h0) as usize,
+    }
+}
+
 pub fn intersection(windows: &[Window]) -> Option<Window> {
-    let row_start = windows
-        .iter()
-        .map(|w| w.toranges().0 .0)
-        .collect::<Vec<isize>>();
-    let row_start = row_start.iter().max()?;
-    let row_stop = windows
-        .iter()
-        .map(|w| w.toranges().0 .1)
-        .collect::<Vec<isize>>();
-    let row_stop = row_stop.iter().min()?;
-    let col_start = windows
-        .iter()
-        .map(|w| w.toranges().1 .0)
-        .collect::<Vec<isize>>();
-    let col_start = col_start.iter().max()?;
-    let col_stop = windows
-        .iter()
-        .map(|w| w.toranges().1 .1)
-        .collect::<Vec<isize>>();
-    let col_stop = col_stop.iter().min()?;
+    let windows = windows.to_vec();
 
-    let width: Result<usize, _> = (col_stop - col_start).try_into();
-    let height: Result<usize, _> = (row_stop - row_start).try_into();
-    if width.is_err() || height.is_err() {
-        return None;
+    match windows.into_iter().reduce(intersection2) {
+        None => None,
+        Some(w) => {
+            if w == Window::default() {
+                None
+            } else {
+                Some(w)
+            }
+        }
     }
-    let width = width.unwrap();
-    let height = height.unwrap();
-
-    if width == 0 || height == 0 {
-        return None;
-    }
-    Some(Window::new(*col_start, *row_start, width, height))
 }
 
 pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
@@ -260,12 +280,12 @@ where
 {
     let (raster_w, raster_h) = src.raster_size();
     let raster_win = Window::new(0, 0, raster_w, raster_h);
-    let inter = intersection(&[raster_win, *win]);
     let mut container_arr = match band.no_data_value() {
         None => Array2::<N>::zeros((TILE_SIZE, TILE_SIZE)),
         Some(no_data) => Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * no_data,
     };
 
+    let inter = intersection(&[raster_win, *win]);
     if inter.is_none() {
         return Some(container_arr);
     };
@@ -347,4 +367,31 @@ where
         // req_overview as f64,
         e_resample_alg,
     )
+}
+
+#[test]
+fn test_intersection2() {
+    let w0 = Window::new(0, 0, 10, 10);
+    let w1 = Window::new(11, 11, 10, 10);
+    assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+
+    let w1 = Window::new(11, 11, 10, 10);
+    let w0 = Window::new(0, 0, 10, 10);
+    assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+
+    let w0 = Window::new(0, 0, 10, 10);
+    let w1 = Window::new(5, 5, 10, 10);
+    assert_eq!(intersection2(w0, w1), Window::new(5, 5, 5, 5));
+
+    let w0 = Window::new(5, 5, 10, 10);
+    let w1 = Window::new(5, 5, 10, 10);
+    assert_eq!(intersection2(w0, w1), Window::new(5, 5, 10, 10));
+
+    let w0 = Window::new(5, 5, 10, 10);
+    let w1 = Window::new(5, 5, 10, 10);
+    assert_eq!(intersection2(w0, w1), Window::new(5, 5, 10, 10));
+
+    let w0 = Window::new(0, 0, 0, 0);
+    let w1 = Window::new(0, 0, 0, 0);
+    assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
 }
