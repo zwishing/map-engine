@@ -313,3 +313,41 @@ async fn test_generic_function_returns_expected_type() {
     // Following code does not compile!, type annotations are needed!
     // let arr: Array2<_> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
 }
+
+#[async_std::test]
+async fn test_band_type_does_not_fit_in_resulting_type() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    let src = Dataset::open(path).unwrap();
+    let band = src.rasterband(1).unwrap();
+    let win = Window::new(-1792, 256, 2048, 2048);
+
+    let arr: Array2<u8> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+
+    // Return types should be u8
+    // Using the `as` operator, and because particular u32 values do not fit in u8 they are
+    // made whatever the amount of bytes from the smalles type represent.
+    let expected = Array::from_iter([0u8, 255u8, 255u8, 0u8, 255u8, 255u8, 0u8, 0u8, 0u8])
+        .into_shape((3, 3))
+        .unwrap();
+
+    // values not fitting in u8 will be made std::u8::MAX
+    assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+    // and not "<big-value><big-type> as <small-type>"
+    // returns any value, not necessarily <small-type>::MAX
+    let not_expected = Array::from_iter([
+        0u8,
+        4645u32 as u8,
+        4527u32 as u8,
+        0u8,
+        4706u32 as u8,
+        4297u32 as u8,
+        0u8,
+        0u8,
+        0u8,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
+
+    assert_ne!(arr.slice(s![30..33, 223..226]), not_expected);
+}
