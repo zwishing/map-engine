@@ -1,5 +1,5 @@
+use crate::MAXZOOMLEVEL;
 use std::f64::consts::PI;
-const MAXZOOMLEVEL: u32 = 32;
 
 pub struct GlobalMercator {
     pub tile_size: usize,

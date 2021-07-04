@@ -1,6 +1,7 @@
 use crate::affine::GeoTransform;
 use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
+use crate::MAXZOOMLEVEL;
 use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
 use ndarray::{s, Array, Array2};
@@ -37,6 +38,52 @@ impl Tile {
         let lat_rad = (PI * (1.0 - 2.0 * (ytile as f64) / z2)).sinh().atan();
         let lat_deg = lat_rad.to_degrees();
         (lon_deg, lat_deg)
+    }
+
+    pub fn zoom_out(&self, zoom: Option<u32>) -> Option<Self> {
+        if self.z == 0 {
+            return None;
+        };
+        let target_zoom = zoom.unwrap_or(self.z - 1);
+        let mut return_tile = Tile::new(self.x, self.y, self.z);
+        while return_tile.z > target_zoom {
+            let (xtile, ytile, ztile) = (return_tile.x, return_tile.y, return_tile.z);
+            let newx = if xtile % 2 == 0 {
+                xtile / 2
+            } else {
+                (xtile - 1) / 2
+            };
+            let newy = if ytile % 2 == 0 {
+                ytile / 2
+            } else {
+                (ytile - 1) / 2
+            };
+            let newz = ztile - 1;
+            return_tile = Tile::new(newx, newy, newz);
+        }
+        Some(return_tile)
+    }
+    pub fn zoom_in(&self, zoom: Option<u32>) -> Option<Vec<Self>> {
+        if self.z == MAXZOOMLEVEL {
+            return None;
+        }
+        let target_zoom = zoom.unwrap_or(self.z + 1);
+        let mut tiles = vec![Tile::new(self.x, self.y, self.z)];
+        while tiles[0].z < target_zoom {
+            tiles = tiles
+                .iter()
+                .map(|tile| {
+                    [
+                        Tile::new(tile.x * 2, tile.y * 2, tile.z + 1),
+                        Tile::new(tile.x * 2 + 1, tile.y * 2, tile.z + 1),
+                        Tile::new(tile.x * 2 + 1, tile.y * 2 + 1, tile.z + 1),
+                        Tile::new(tile.x * 2, tile.y * 2 + 1, tile.z + 1),
+                    ]
+                })
+                .flatten()
+                .collect()
+        }
+        Some(tiles)
     }
 }
 
