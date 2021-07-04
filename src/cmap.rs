@@ -1,3 +1,6 @@
+// cmaps from python
+// Eg: `matplotlib.cm.get_cmap('viridis', 7).colors`
+// Potentialy use this data: https://github.com/matplotlib/matplotlib/blob/c06e8709dde6504d396349c0c80ef019c88c3927/lib/matplotlib/_cm_listed.py
 use ndarray::Array;
 use palette::encoding::Linear;
 use palette::encoding::Srgb;
@@ -17,12 +20,30 @@ const VIRIDIS7: [(f64, f64, f64, f64); 7] = [
     (0.993248, 0.906157, 0.143936, 1.),
 ];
 
-pub fn viridis(vmin: f64, vmax: f64) -> GradientType {
-    let nums = Array::linspace(vmin, vmax, VIRIDIS7.len());
-    let cols: Vec<(f64, Alpha<_, _>)> = nums
+const INFERNO7: [(f64, f64, f64, f64); 7] = [
+    (0.001462, 0.000466, 0.013866, 1.),
+    (0.197297, 0.0384, 0.367535, 1.),
+    (0.472328, 0.110547, 0.428334, 1.),
+    (0.735683, 0.215906, 0.330245, 1.),
+    (0.929644, 0.411479, 0.145367, 1.),
+    (0.986175, 0.713153, 0.103863, 1.),
+    (0.988362, 0.998364, 0.644924, 1.),
+];
+
+pub fn make_gradient(vmin: f64, vmax: f64, rgba: [(f64, f64, f64, f64); 7]) -> GradientType {
+    let nums = Array::linspace(vmin, vmax, rgba.len());
+    let cols = nums
         .iter()
-        .zip(&VIRIDIS7)
+        .zip(&rgba)
         .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
         .collect();
     Gradient::with_domain(cols)
+}
+
+pub fn viridis(vmin: f64, vmax: f64) -> GradientType {
+    make_gradient(vmin, vmax, VIRIDIS7)
+}
+
+pub fn inferno(vmin: f64, vmax: f64) -> GradientType {
+    make_gradient(vmin, vmax, INFERNO7)
 }
