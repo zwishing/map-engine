@@ -17,11 +17,11 @@ async fn test_write() {
     let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     let out_path = format!("/tmp/tile_{}_{}_{}.png", tile.x, tile.y, tile.z);
     let out_path = Path::new(&out_path);
-    write_tile(arr, &out_path, no_data_value, vmin, vmax);
+    write_tile(arr, &out_path, no_data_value, vmin, vmax, None);
 
     let tile = Tile::new(304, 625, 10);
     let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     let out_path = format!("/tmp/tile_{}_{}_{}.png", tile.x, tile.y, tile.z);
     let out_path = Path::new(&out_path);
-    write_tile(arr, &out_path, no_data_value, vmin, vmax);
+    write_tile(arr, &out_path, no_data_value, vmin, vmax, None);
 }

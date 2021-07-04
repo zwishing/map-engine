@@ -2,6 +2,7 @@
 mod tests;
 
 pub mod affine;
+pub mod cmap;
 pub mod errors;
 pub mod mercator;
 pub mod png;
