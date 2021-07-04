@@ -1,6 +1,6 @@
 use gdal::raster::ResampleAlg;
 use gdal::Dataset;
-use ndarray::{s, Array, Array2, ArrayBase, Dim, OwnedRepr};
+use ndarray::{s, Array, Array2};
 use std::path::Path;
 
 use crate::tiles::{intersection, read_tile, tile, try_boundless, xy, Tile, Window};
@@ -54,14 +54,12 @@ async fn test_tile_zoom_in() {
     assert_eq!(children_max, None);
 }
 
-type My2Df = ArrayBase<OwnedRepr<f64>, Dim<[usize; 2]>>;
-
 #[async_std::test]
 async fn test_read_tile_float() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     assert!(path.exists());
     let tile = Tile::new(304, 624, 10);
-    let arr: My2Df = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([
         3671., 3648., 3480., 3696., 3821., 3807., 3599., 3760., 3843.,
@@ -76,7 +74,7 @@ async fn test_read_tile_int() {
     let path = Path::new("src/tests/data/categorical_optimised.tif");
     assert!(path.exists());
     let tile = Tile::new(304, 624, 10);
-    let arr: My2Df = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([9., 6., 7., 5., 1., 7., 5., 8., 7.])
         .into_shape((3, 3))
@@ -88,7 +86,7 @@ async fn test_read_tile_int() {
 async fn test_read_tile_overview() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     let tile = Tile::new(152, 312, 9);
-    let arr: My2Df = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([
         2307., 2244., 2159., 2304., 2234., 2170., 2312., 2282., 2217.,
@@ -102,7 +100,7 @@ async fn test_read_tile_overview() {
 async fn test_read_tile_overview_no_metadata() {
     let path = Path::new("src/tests/data/chile_no_meta.tif");
     let tile = Tile::new(152, 312, 9);
-    let arr: My2Df = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([
         2307., 2244., 2159., 2304., 2234., 2170., 2312., 2282., 2217.,
@@ -116,7 +114,7 @@ async fn test_read_tile_overview_no_metadata() {
 async fn test_read_tile_overview_forced_resampling() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     let tile = Tile::new(152, 312, 9);
-    let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::NearestNeighbour)).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, Some(ResampleAlg::NearestNeighbour)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
 
     // Expected if ResampleAlg::Average is being used
@@ -140,7 +138,7 @@ async fn test_read_tile_overview_forced_resampling() {
 async fn test_read_tile_no_overview() {
     let path = Path::new("src/tests/data/chile_no_overview.tif");
     let tile = Tile::new(152, 312, 9);
-    let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([
         2307., 2244., 2159., 2304., 2234., 2170., 2312., 2282., 2217.,
@@ -154,7 +152,7 @@ async fn test_read_tile_no_overview() {
 async fn test_read_tile_no_overview_forced_resampling() {
     let path = Path::new("src/tests/data/chile_no_overview.tif");
     let tile = Tile::new(152, 312, 9);
-    let arr: My2Df = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([
         2314., 2184., 2193., 2293., 2208., 2207., 2315., 2269., 2256.,
@@ -168,7 +166,7 @@ async fn test_read_tile_no_overview_forced_resampling() {
 async fn test_read_tile_with_oversampling() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     let tile = Tile::new(608, 1248, 11);
-    let arr: My2Df = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([
         3195., 3674., 3674., 3459., 4019., 4019., 3459., 4019., 4019.,
@@ -198,7 +196,7 @@ async fn test_no_intersection() {
 async fn test_read_tile_completely_out_of_range() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     let tile = Tile::new(303, 624, 10);
-    let arr: My2Df = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::zeros((256, 256));
     assert_eq!(arr, expected);
@@ -211,19 +209,19 @@ async fn test_try_boundless() {
     let band = src.rasterband(1).unwrap();
     // The whole image is 1/16 of the window size
     let win = Window::new(0, 0, 2048, 2048); // quad row=0,col=0
-    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    let arr: Array2<f64> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
         .into_shape((3, 3))
         .unwrap();
     assert_eq!(arr.slice(s![62..65, 62..65]), expected);
     let win = Window::new(-1024, -512, 2048, 2048); // quad row=1,col=2
-    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    let arr: Array2<f64> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     assert_eq!(arr.slice(s![126..129, 190..193]), expected);
     // Read bottom-right 1/4 of the image
     let win = Window::new(256, 256, 2048, 2048);
-    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    let arr: Array2<f64> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
         .into_shape((3, 3))
@@ -231,7 +229,7 @@ async fn test_try_boundless() {
     assert_eq!(arr.slice(s![30..33, 30..33]), expected);
     // Read bottom-left 1/4 of the image
     let win = Window::new(-1792, 256, 2048, 2048);
-    let arr: My2Df = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    let arr: Array2<f64> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([0., 4645., 4527., 0., 4706., 4297., 0., 0., 0.])
         .into_shape((3, 3))
@@ -244,7 +242,7 @@ async fn test_read_tile_larger_than_range() {
     let path = Path::new("src/tests/data/chile_optimised.tif");
     // The whole image is 1/4 of the window size.
     let tile = Tile::new(76, 156, 8);
-    let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([2283., 2218., 0., 2312.0, 2226., 0., 0., 0., 0.])
         .into_shape((3, 3))
@@ -252,7 +250,7 @@ async fn test_read_tile_larger_than_range() {
     assert_eq!(arr.slice(s![126..129, 126..129]), expected);
     // The whole image is 1/16 of the window size
     let tile = Tile::new(38, 78, 7);
-    let arr: My2Df = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
+    let arr: Array2<f64> = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
     assert_eq!(arr.shape(), &[256, 256]);
     let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
         .into_shape((3, 3))
