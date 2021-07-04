@@ -1,4 +1,6 @@
 use gdal::errors::GdalError;
+use png::EncodingError;
+use std::io::Error;
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum MapEngineError {
@@ -9,6 +11,18 @@ pub enum MapEngineError {
 
 impl From<GdalError> for MapEngineError {
     fn from(err: GdalError) -> Self {
+        MapEngineError::Msg(format!("{}", err))
+    }
+}
+
+impl From<EncodingError> for MapEngineError {
+    fn from(err: EncodingError) -> Self {
+        MapEngineError::Msg(format!("{}", err))
+    }
+}
+
+impl From<Error> for MapEngineError {
+    fn from(err: Error) -> Self {
         MapEngineError::Msg(format!("{}", err))
     }
 }
