@@ -30,20 +30,44 @@ const INFERNO7: [(f64, f64, f64, f64); 7] = [
     (0.988362, 0.998364, 0.644924, 1.),
 ];
 
-pub fn make_gradient(vmin: f64, vmax: f64, rgba: [(f64, f64, f64, f64); 7]) -> GradientType {
+pub fn make_gradient(vmin: f64, vmax: f64, rgba: &[(f64, f64, f64, f64)]) -> GradientType {
     let nums = Array::linspace(vmin, vmax, rgba.len());
     let cols = nums
         .iter()
-        .zip(&rgba)
+        .zip(rgba)
         .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
         .collect();
     Gradient::with_domain(cols)
 }
 
 pub fn viridis(vmin: f64, vmax: f64) -> GradientType {
-    make_gradient(vmin, vmax, VIRIDIS7)
+    make_gradient(vmin, vmax, &VIRIDIS7)
 }
 
 pub fn inferno(vmin: f64, vmax: f64) -> GradientType {
-    make_gradient(vmin, vmax, INFERNO7)
+    make_gradient(vmin, vmax, &INFERNO7)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    macro_rules! test_cmap {
+        ($test_name:ident, $fn:expr, $colours:expr) => {
+            #[test]
+            fn $test_name() {
+                let len = $colours.len();
+                let grad = $fn(0.0, (len - 1) as f64);
+                let expected = $colours;
+                let from_grad: Vec<(f64, f64, f64, f64)> = (0..len)
+                    .into_iter()
+                    .map(|i| grad.get(i as f64).into_components())
+                    .collect();
+                assert_eq!(from_grad, expected)
+            }
+        };
+    }
+
+    test_cmap!(test_viridis, viridis, VIRIDIS7);
+    test_cmap!(test_inferno, inferno, INFERNO7);
 }
