@@ -3,7 +3,7 @@ use gdal::Dataset;
 use ndarray::{s, Array, Array2};
 use std::path::Path;
 
-use crate::tiles::{intersection, read_tile, tile, try_boundless, xy, Tile, Window};
+use crate::tiles::{intersection, read_tile, tile, try_boundless, Tile, Window};
 
 #[async_std::test]
 async fn test_tile() {
@@ -15,13 +15,6 @@ async fn test_tile() {
 async fn test_tile_ul() {
     let tile = Tile::new(1, 2, 3);
     assert_eq!(tile.ul(), (-135.0, 66.51326044311186));
-}
-
-#[async_std::test]
-async fn test_mercator_xy() {
-    let tile = Tile::new(1, 2, 3);
-    let (lng, lat) = tile.ul();
-    assert_eq!(xy(lng, lat), (-15028131.257091932, 10018754.171394626));
 }
 
 #[async_std::test]

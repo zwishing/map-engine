@@ -1,9 +1,9 @@
-use gdal::Dataset;
-use ndarray::Array2;
-use std::path::Path;
-
-use crate::png::write_tile;
+use crate::cmap::viridis;
+use crate::png::{style_tile, write_tile};
 use crate::tiles::{read_tile, Tile};
+use gdal::Dataset;
+use ndarray::{arr2, s, Array2};
+use std::path::Path;
 
 #[async_std::test]
 async fn test_write() {
@@ -24,4 +24,12 @@ async fn test_write() {
     let out_path = format!("/tmp/tile_{}_{}_{}.png", tile.x, tile.y, tile.z);
     let out_path = Path::new(&out_path);
     write_tile(arr, &out_path, no_data_value, vmin, vmax, None).unwrap();
+}
+
+#[async_std::test]
+async fn test_style_tile() {
+    let arr = arr2(&[[0.0, 0.25], [0.5, 1.]]);
+    let styled = style_tile(arr, viridis(0.0, 1.), 0.25);
+    assert_eq!(styled.slice(s![0, 0, ..]).to_vec(), [68, 1, 84, 255]);
+    assert_eq!(styled[[0, 1, 3]], 0); // 0.25 is transparent
 }

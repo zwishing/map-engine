@@ -16,10 +16,14 @@ const EPSILON: f64 = 1e-14;
 // const LL_EPSILON: f64 = 1e-11;
 pub const TILE_SIZE: usize = 256;
 
+/// An XYZ web mercator tile
 #[derive(Debug, PartialEq)]
 pub struct Tile {
+    /// Column index
     pub x: u32,
+    /// Row index
     pub y: u32,
+    /// Zoom level
     pub z: u32,
 }
 
@@ -32,6 +36,7 @@ impl Tile {
         (self.x, self.y, self.z)
     }
 
+    /// Return the coordinates (lat, long) of the upper-left tile corner
     pub fn ul(&self) -> (f64, f64) {
         let (xtile, ytile, zoom) = self.to_tuple();
         let z2: f64 = 2u32.pow(zoom).into();
@@ -41,6 +46,7 @@ impl Tile {
         (lon_deg, lat_deg)
     }
 
+    /// Return a tile from a lower zoom level that contains this tile
     pub fn zoom_out(&self, zoom: Option<u32>) -> Option<Self> {
         if self.z == 0 {
             return None;
@@ -64,6 +70,8 @@ impl Tile {
         }
         Some(return_tile)
     }
+
+    /// Return the tiles from a higher zoom level contained by this tile
     pub fn zoom_in(&self, zoom: Option<u32>) -> Option<Vec<Self>> {
         if self.z == MAXZOOMLEVEL {
             return None;
@@ -88,7 +96,7 @@ impl Tile {
     }
 }
 
-pub fn xy(lng: f64, lat: f64) -> (f64, f64) {
+fn xy(lng: f64, lat: f64) -> (f64, f64) {
     let x = RE * lng.to_radians();
     let y = if lat <= -90.0 {
         std::f64::INFINITY
@@ -107,6 +115,7 @@ fn _xy(lng: f64, lat: f64) -> (f64, f64) {
     (x, y)
 }
 
+/// Find the Tile intersecting the coordinate at a given zoom level
 pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
     let (x, y) = _xy(lng, lat);
     let z2 = 2u32.pow(zoom);
@@ -216,7 +225,6 @@ impl Div<f64> for &Window {
     }
 }
 
-//
 // Finds the intersection of 2 windows.
 //
 // This is a private function used as the inner block of the
@@ -317,6 +325,8 @@ where
     Ok(data)
 }
 
+// Read pixels within a Window
+// This is a public function but users should probably use `read_tile` instead.
 pub fn try_boundless<N>(
     src: &Dataset,
     band: &RasterBand,
@@ -380,6 +390,28 @@ where
     Some(container_arr)
 }
 
+/// Read a tile from raster file.
+///
+/// # Arguments
+///
+/// * `path` - Path to the raster file.
+/// * `tile` - Tile to read.
+/// * `e_resample_alg` - Resample algorith to use in case interpolations are needed.
+///
+/// # Examples
+///
+/// ```
+/// use gdal::raster::ResampleAlg;
+/// use map_engine::tiles::{read_tile, Tile};
+/// use ndarray::{Array2};
+/// use std::path::Path;
+///
+/// let path = Path::new("src/tests/data/chile_optimised.tif");
+/// assert!(path.exists());
+/// let tile = Tile::new(304, 624, 10);
+/// let arr: Array2<f64> = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
+/// assert_eq!(arr.shape(), &[256, 256]);
+/// ```
 pub fn read_tile<N>(
     path: &Path,
     tile: &Tile,
@@ -447,4 +479,16 @@ fn test_intersection2() {
     let w0 = Window::new(0, 0, 0, 0);
     let w1 = Window::new(0, 0, 0, 0);
     assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_mercator_xy() {
+        let tile = Tile::new(1, 2, 3);
+        let (lng, lat) = tile.ul();
+        assert_eq!(xy(lng, lat), (-15028131.257091932, 10018754.171394626));
+    }
 }

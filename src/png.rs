@@ -25,7 +25,15 @@ fn write(arr: Array3<u8>, out_path: &Path) -> Result<(), MapEngineError> {
     Ok(())
 }
 
-pub fn style_tile<N>(arr: Array2<N>, no_data_value: f64, cmap: GradientType) -> Array3<u8>
+/// Apply a colour map to an array.
+///
+/// # Arguments
+///
+/// * `arr` - A 2D array to be styled. The values will be casted to `f64`.
+/// * `cmap` - A colour map that maps pixel values to rgba. At the moment, only gradients are
+/// supported.
+/// * `no_data_value` - Pixel value to be set as fully transparent.
+pub fn style_tile<N>(arr: Array2<N>, cmap: GradientType, no_data_value: f64) -> Array3<u8>
 where
     N: GdalType + Copy + Num + NumCast,
     N: ndarray::ScalarOperand + std::fmt::Debug,
@@ -53,6 +61,17 @@ where
     .expect("Cannot convert to RGBA")
 }
 
+/// Write a styled tile to disk.
+///
+/// # Arguments
+///
+/// * `arr` - A 2D array to be styled. The values will be casted to `f64`.
+/// * `out_path` - Path were to write the tile.
+/// * `no_data_value` - Pixel value to be set as fully transparent.
+/// * `vmin` - Lower limit (pixel value) of the gradient.
+/// * `vmin` - Upper limit (pixel value) of the gradient.
+/// * `cmap` - A colour map that maps pixel values to rgba. At the moment, only gradients are
+/// supported.
 pub fn write_tile<N>(
     arr: Array2<N>,
     out_path: &Path,
@@ -67,8 +86,8 @@ where
 {
     let styled = style_tile(
         arr,
-        no_data_value,
         cmap.unwrap_or_else(|| viridis(vmin, vmax)),
+        no_data_value,
     );
     write(styled, out_path)?;
     Ok(())
