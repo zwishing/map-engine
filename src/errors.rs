@@ -26,3 +26,9 @@ impl From<Error> for MapEngineError {
         MapEngineError::Msg(format!("{}", err))
     }
 }
+
+impl From<serde_json::Error> for MapEngineError {
+    fn from(err: serde_json::Error) -> Self {
+        MapEngineError::Msg(format!("{}", err))
+    }
+}

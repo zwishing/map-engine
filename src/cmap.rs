@@ -8,7 +8,8 @@ use palette::rgb::Rgb;
 use palette::Alpha;
 use palette::{Gradient, LinSrgba};
 
-pub type GradientType = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;
+/// A linear RGBA gradient
+pub type GradientLinearRGBA = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;
 
 const VIRIDIS7: [(f64, f64, f64, f64); 7] = [
     (0.267004, 0.004874, 0.329415, 1.),
@@ -30,7 +31,16 @@ const INFERNO7: [(f64, f64, f64, f64); 7] = [
     (0.988362, 0.998364, 0.644924, 1.),
 ];
 
-pub fn make_gradient(vmin: f64, vmax: f64, rgba: &[(f64, f64, f64, f64)]) -> GradientType {
+/// Create a colour gradient.
+///
+/// The colour space is partitioned equally.
+///
+/// # Arguments
+///
+/// * `vmin` - Lower limit (pixel value) of the gradient.
+/// * `vmax` - Upper limit (pixel value) of the gradient.
+/// * `rgba` - Sequence of rgba tuples.
+pub fn make_gradient(vmin: f64, vmax: f64, rgba: &[(f64, f64, f64, f64)]) -> GradientLinearRGBA {
     let nums = Array::linspace(vmin, vmax, rgba.len());
     let cols = nums
         .iter()
@@ -40,11 +50,13 @@ pub fn make_gradient(vmin: f64, vmax: f64, rgba: &[(f64, f64, f64, f64)]) -> Gra
     Gradient::with_domain(cols)
 }
 
-pub fn viridis(vmin: f64, vmax: f64) -> GradientType {
+/// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/viridis.png)
+pub fn viridis(vmin: f64, vmax: f64) -> GradientLinearRGBA {
     make_gradient(vmin, vmax, &VIRIDIS7)
 }
 
-pub fn inferno(vmin: f64, vmax: f64) -> GradientType {
+/// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/inferno.png)
+pub fn inferno(vmin: f64, vmax: f64) -> GradientLinearRGBA {
     make_gradient(vmin, vmax, &INFERNO7)
 }
 

@@ -6,6 +6,7 @@ use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
 use ndarray::{s, Array, Array2};
 use num_traits::{Num, NumCast};
+use serde::{Deserialize, Serialize};
 use std::cmp;
 use std::f64::consts::PI;
 use std::ops::Div;
@@ -14,6 +15,7 @@ use std::path::Path;
 const RE: f64 = 6378137.0;
 const EPSILON: f64 = 1e-14;
 // const LL_EPSILON: f64 = 1e-11;
+/// Size of the Tile in pixels
 pub const TILE_SIZE: usize = 256;
 
 /// An XYZ web mercator tile
@@ -115,7 +117,7 @@ fn _xy(lng: f64, lat: f64) -> (f64, f64) {
     (x, y)
 }
 
-/// Find the Tile intersecting the coordinate at a given zoom level
+/// Find the `Tile` intersecting the coordinate at a given zoom level
 pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
     let (x, y) = _xy(lng, lat);
     let z2 = 2u32.pow(zoom);
@@ -163,7 +165,8 @@ pub fn tile(lng: f64, lat: f64, zoom: u32) -> Tile {
 //         .flatten()
 // }
 
-#[derive(Debug, Default, PartialEq, Copy, Clone)]
+/// A data window representing a section of a raster image
+#[derive(Debug, Default, PartialEq, Copy, Clone, Serialize, Deserialize)]
 pub struct Window {
     col_off: isize,
     row_off: isize,
@@ -172,6 +175,14 @@ pub struct Window {
 }
 
 impl Window {
+    /// Create a new window.
+    ///
+    /// # Argument
+    ///
+    /// * `col_off` - Column pixel index of the upper-left corner
+    /// * `row_off` - Row pixel index of the upper-left corner
+    /// * `width` - Window width in pixels
+    /// * `height` - Window height in pixels
     pub fn new(col_off: isize, row_off: isize, width: usize, height: usize) -> Self {
         Window {
             col_off,
@@ -181,6 +192,7 @@ impl Window {
         }
     }
 
+    /// Get the start and end pixel indices in the row and column space
     pub fn toranges(self) -> ((isize, isize), (isize, isize)) {
         (
             (self.row_off, self.row_off + self.height as isize),
@@ -188,6 +200,7 @@ impl Window {
         )
     }
 
+    /// Check if the window covers 0 pixels
     pub fn is_zero(self) -> bool {
         self.height == 0 || self.width == 0
     }
@@ -261,6 +274,11 @@ fn intersection2(w0: Window, w1: Window) -> Window {
     }
 }
 
+/// Find the intersect between multiple [`Window`]s.
+///
+/// # Arguments
+///
+/// * `windows` - Windows to intersect.
 pub fn intersection(windows: &[Window]) -> Option<Window> {
     let windows = windows.to_vec();
 
@@ -276,15 +294,25 @@ pub fn intersection(windows: &[Window]) -> Option<Window> {
     }
 }
 
-pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64, res: &f64) -> Window {
+/// Transform a `Tile` to a `Window`.
+///
+/// # Arguments
+///
+/// * `tile` - `Tile` to transform.
+/// * `geo` - Raster `GeoTransform` used for the conversion.
+pub fn tile2win(tile: &Tile, geo: &GeoTransform) -> Result<Window, MapEngineError> {
+    let mercator = GlobalMercator::new(TILE_SIZE);
+    let res = geo.geo[0];
+    let orig_zoom = mercator.zoom_for_pixel_size(&res);
+    let req_overview = 2f64.powf((orig_zoom as f64) - tile.z as f64);
     let (lng, lat) = tile.ul();
     let (x, y) = xy(lng, lat);
     let (row, col) = geo.rowcol(x + res / 2.0, y - res / 2.0);
     let tile_size = TILE_SIZE as f64;
     // let row_off: isize = (((row as f64) / tile_size).round() as isize) * (tile_size as isize);
     // let col_off: isize = (((col as f64) / tile_size).round() as isize) * (tile_size as isize);
-    let out_size = (tile_size * overview).ceil() as usize;
-    Window::new(col as isize, row as isize, out_size, out_size)
+    let out_size = (tile_size * req_overview).ceil() as usize;
+    Ok(Window::new(col as isize, row as isize, out_size, out_size))
 }
 
 fn try_overview<N>(
@@ -327,7 +355,7 @@ where
 
 // Read pixels within a Window
 // This is a public function but users should probably use `read_tile` instead.
-pub fn try_boundless<N>(
+fn try_boundless<N>(
     src: &Dataset,
     band: &RasterBand,
     win: &Window,
@@ -421,15 +449,11 @@ where
     N: GdalType + Copy + Num + NumCast,
     N: ndarray::ScalarOperand,
 {
-    // let tile_size = TILE_SIZE as usize;
-    let mercator = GlobalMercator::new(TILE_SIZE);
     let src = Dataset::open(path)?;
+    // let tile_size = TILE_SIZE as usize;
     let geo = src.geo_transform().unwrap();
     let geo = GeoTransform::new(&geo)?.to_gdal();
-    let res = geo.geo[0];
-    let orig_zoom = mercator.zoom_for_pixel_size(&res);
-    let req_overview = 2f64.powf((orig_zoom as f64) - tile.z as f64);
-    let win = tile2win(&tile, &geo, &req_overview, &res);
+    let win = tile2win(&tile, &geo)?;
 
     // dbg!(&tile);
     // dbg!(&res);:w
@@ -490,5 +514,140 @@ mod tests {
         let tile = Tile::new(1, 2, 3);
         let (lng, lat) = tile.ul();
         assert_eq!(xy(lng, lat), (-15028131.257091932, 10018754.171394626));
+    }
+
+    #[test]
+    fn test_try_boundless() {
+        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+        let band = src.rasterband(1).unwrap();
+        // The whole image is 1/16 of the window size
+        let win = Window::new(0, 0, 2048, 2048); // quad row=0,col=0
+        let arr: Array2<f64> =
+            try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+        assert_eq!(arr.shape(), &[256, 256]);
+        let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
+            .into_shape((3, 3))
+            .unwrap();
+        assert_eq!(arr.slice(s![62..65, 62..65]), expected);
+        let win = Window::new(-1024, -512, 2048, 2048); // quad row=1,col=2
+        let arr: Array2<f64> =
+            try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+        assert_eq!(arr.shape(), &[256, 256]);
+        assert_eq!(arr.slice(s![126..129, 190..193]), expected);
+        // Read bottom-right 1/4 of the image
+        let win = Window::new(256, 256, 2048, 2048);
+        let arr: Array2<f64> =
+            try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+        assert_eq!(arr.shape(), &[256, 256]);
+        let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
+            .into_shape((3, 3))
+            .unwrap();
+        assert_eq!(arr.slice(s![30..33, 30..33]), expected);
+        // Read bottom-left 1/4 of the image
+        let win = Window::new(-1792, 256, 2048, 2048);
+        let arr: Array2<f64> =
+            try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+        assert_eq!(arr.shape(), &[256, 256]);
+        let expected = Array::from_iter([0., 4645., 4527., 0., 4706., 4297., 0., 0., 0.])
+            .into_shape((3, 3))
+            .unwrap();
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+    }
+
+    #[test]
+    fn test_non_intersecting_returns_no_data_tile() {
+        let path = Path::new("src/tests/data/categorical_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+        let mut band = src.rasterband(1).unwrap();
+
+        // A window with no intersecting area, should return an array of no_data_value
+        let win = Window::new(2048, 2048, 4096, 4096);
+
+        band.set_no_data_value(2f64).unwrap();
+        // Setting the return type to `Array2<f32>` makes the generic algorithm
+        // return the expected type.
+        let arr: Array2<f32> = try_boundless(&src, &band, &win, None).unwrap();
+
+        // Simulate an array of the same dimensions and values
+        let expected: Array2<f32> = Array2::ones((256, 256)) * 2f32;
+        assert_eq!(arr, expected);
+
+        // TODO: what's the story here? what do we want to achieve?
+        // let _arr2 = arr.mapv(|v| {
+        //     v.to_u8()
+        //         .unwrap_or(band.no_data_value().unwrap_or(0.0) as u8)
+        // });
+    }
+
+    #[test]
+    fn test_generic_function_returns_expected_type() {
+        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+        let band = src.rasterband(1).unwrap();
+        let win = Window::new(-1792, 256, 2048, 2048);
+
+        let arr: Array2<f32> =
+            try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+
+        // Return types should be f32
+        let expected = Array::from_iter([
+            0.0f32, 4645.0f32, 4527.0f32, 0.0f32, 4706.0f32, 4297.0f32, 0.0f32, 0.0f32, 0.0f32,
+        ])
+        .into_shape((3, 3))
+        .unwrap();
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+        let arr: Array2<u32> =
+            try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+
+        // Return types should be u32
+        let expected = Array::from_iter([
+            0u32, 4645u32, 4527u32, 0u32, 4706u32, 4297u32, 0u32, 0u32, 0u32,
+        ])
+        .into_shape((3, 3))
+        .unwrap();
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+        // Following code does not compile!, type annotations are needed!
+        // let arr: Array2<_> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    }
+
+    #[test]
+    fn test_band_type_does_not_fit_in_resulting_type() {
+        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+        let band = src.rasterband(1).unwrap();
+        let win = Window::new(-1792, 256, 2048, 2048);
+
+        let arr: Array2<u8> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+
+        // Return types should be u8
+        // Using the `as` operator, and because particular u32 values do not fit in u8 they are
+        // made whatever the amount of bytes from the smalles type represent.
+        let expected = Array::from_iter([0u8, 255u8, 255u8, 0u8, 255u8, 255u8, 0u8, 0u8, 0u8])
+            .into_shape((3, 3))
+            .unwrap();
+
+        // values not fitting in u8 will be made std::u8::MAX
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+        // and not "<big-value><big-type> as <small-type>"
+        // returns any value, not necessarily <small-type>::MAX
+        let not_expected = Array::from_iter([
+            0u8,
+            4645u32 as u8,
+            4527u32 as u8,
+            0u8,
+            4706u32 as u8,
+            4297u32 as u8,
+            0u8,
+            0u8,
+            0u8,
+        ])
+        .into_shape((3, 3))
+        .unwrap();
+
+        assert_ne!(arr.slice(s![30..33, 223..226]), not_expected);
     }
 }

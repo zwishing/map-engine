@@ -1,7 +1,8 @@
 use crate::errors::MapEngineError;
+use serde::{Deserialize, Serialize};
 use std::ops::Mul;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct GeoTransform {
     pub geo: [f64; 6],
 }

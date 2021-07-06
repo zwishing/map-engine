@@ -1,0 +1,65 @@
+//! An HTTP tile server.
+//!
+//! It serves tiles following the XYZ scheme (e.g. http://{host}/{map_name}/{z}/{x}/{y}.{ext}).
+//!
+//! The sources should be defined in a json config file like this:
+//!
+//! ```json
+//! [
+//!     {
+//!         "name": "chile_optimised",
+//!         "path": "/path/to/file.tif"
+//!     }
+//! ]
+//! ```
+//!
+//! that should be passed as a parameter when running the server:
+//!
+//! ```bash
+//! map_engine_server --config config_file.json
+//! ```
+extern crate clap;
+extern crate pretty_env_logger;
+
+use clap::{crate_authors, crate_name, crate_version, App, Arg};
+use dotenv::dotenv;
+use map_engine::server::endpoints::get_tile;
+use map_engine::server::state::{init_state, State};
+use std::env;
+use tide::Server;
+
+#[async_std::main]
+async fn main() -> tide::Result<()> {
+    dotenv().ok();
+    pretty_env_logger::init();
+
+    let matches = App::new(crate_name!())
+        .version(crate_version!())
+        .author(crate_authors!("\n"))
+        .arg(
+            Arg::with_name("config")
+                .short("c")
+                .long("config")
+                .required(true)
+                .value_name("FILE")
+                .help("Path to config file")
+                .takes_value(true),
+        )
+        .get_matches();
+
+    let conf_path = matches.value_of("config").expect("No config file provided");
+    let app = create_app(conf_path).await;
+
+    let host = env::var("MAP_ENGINE_HOST").unwrap_or_else(|_| String::from("127.0.0.1"));
+    let port = env::var("MAP_ENGINE_PORT").unwrap_or_else(|_| String::from("8080"));
+    app.listen(format!("{}:{}", host, port)).await?;
+    Ok(())
+}
+
+async fn create_app(conf_path: &str) -> Server<State> {
+    let state = init_state(conf_path).unwrap();
+    let mut app = tide::with_state(state);
+
+    app.at("/:map_name/:z/:x/:y").get(get_tile);
+    app
+}
