@@ -99,9 +99,9 @@ impl Tile {
 fn xy(lng: f64, lat: f64) -> (f64, f64) {
     let x = RE * lng.to_radians();
     let y = if lat <= -90.0 {
-        std::f64::INFINITY
-    } else if lat >= 90.0 {
         std::f64::NEG_INFINITY
+    } else if lat >= 90.0 {
+        std::f64::INFINITY
     } else {
         RE * (PI * 0.25 + lat.to_radians() * 0.5).tan().ln()
     };
@@ -276,15 +276,15 @@ pub fn intersection(windows: &[Window]) -> Option<Window> {
     }
 }
 
-pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64) -> Window {
+pub fn tile2win(tile: &Tile, geo: &GeoTransform, overview: &f64, res: &f64) -> Window {
     let (lng, lat) = tile.ul();
     let (x, y) = xy(lng, lat);
-    let (row, col) = geo.rowcol(x, y);
+    let (row, col) = geo.rowcol(x + res / 2.0, y - res / 2.0);
     let tile_size = TILE_SIZE as f64;
-    let row_off: isize = (((row as f64) / tile_size).round() as isize) * (tile_size as isize);
-    let col_off: isize = (((col as f64) / tile_size).round() as isize) * (tile_size as isize);
+    // let row_off: isize = (((row as f64) / tile_size).round() as isize) * (tile_size as isize);
+    // let col_off: isize = (((col as f64) / tile_size).round() as isize) * (tile_size as isize);
     let out_size = (tile_size * overview).ceil() as usize;
-    Window::new(col_off, row_off, out_size, out_size)
+    Window::new(col as isize, row as isize, out_size, out_size)
 }
 
 fn try_overview<N>(
@@ -429,7 +429,7 @@ where
     let res = geo.geo[0];
     let orig_zoom = mercator.zoom_for_pixel_size(&res);
     let req_overview = 2f64.powf((orig_zoom as f64) - tile.z as f64);
-    let win = tile2win(&tile, &geo, &req_overview);
+    let win = tile2win(&tile, &geo, &req_overview, &res);
 
     // dbg!(&tile);
     // dbg!(&res);:w

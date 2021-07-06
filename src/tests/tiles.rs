@@ -344,3 +344,26 @@ async fn test_band_type_does_not_fit_in_resulting_type() {
 
     assert_ne!(arr.slice(s![30..33, 223..226]), not_expected);
 }
+
+#[async_std::test]
+async fn test_tile_are_different() {
+    let path = Path::new("src/tests/data/chile_optimised.tif");
+    assert!(path.exists());
+    let tile1 = Tile::new(608, 1248, 11);
+    let arr: Array2<f64> = read_tile(&path, &tile1, None).unwrap();
+    let expected = Array::from_iter([
+        3195., 3674., 3674., 3459., 4019., 4019., 3459., 4019., 4019.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
+    assert_eq!(arr.slice(s![253..256, 253..256]), expected);
+
+    let tile2 = Tile::new(608, 1249, 11);
+    let arr: Array2<f64> = read_tile(&path, &tile2, None).unwrap();
+    let expected = Array::from_iter([
+        5129., 5151., 5151., 5143., 5171., 5171., 5143., 5171., 5171.,
+    ])
+    .into_shape((3, 3))
+    .unwrap();
+    assert_eq!(arr.slice(s![253..256, 253..256]), expected);
+}

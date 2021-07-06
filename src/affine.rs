@@ -60,9 +60,9 @@ impl GeoTransform {
     }
 
     pub fn rowcol(&self, x: f64, y: f64) -> (i32, i32) {
-        let eps = 0.0;
+        let eps = 2.220446049250313e-16;
         let inv = self.inv().unwrap();
-        let (fcol, frow) = &inv * (x + eps, y - eps);
+        let (fcol, frow) = &inv * (x + eps, y + eps);
 
         (frow.floor() as i32, fcol.floor() as i32)
     }
