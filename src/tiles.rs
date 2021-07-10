@@ -1,5 +1,4 @@
 use crate::affine::GeoTransform;
-// use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
 use crate::MAXZOOMLEVEL;
 
@@ -324,10 +323,8 @@ where
     )?;
 
     // TODO:
-    // Is it possible to return from from_iter right away without having to
-    // assign it to data?
-    let data = Array::from_iter(d.data).into_shape((TILE_SIZE, TILE_SIZE))?;
-    Ok(data)
+    // Is there a better syntax for this?
+    Ok(Array::from_iter(d.data).into_shape((TILE_SIZE, TILE_SIZE))?)
 }
 
 // Read pixels within a Window
