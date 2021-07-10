@@ -1,11 +1,14 @@
 use crate::affine::GeoTransform;
-use crate::errors::MapEngineError;
+// use crate::errors::MapEngineError;
 use crate::mercator::GlobalMercator;
 use crate::MAXZOOMLEVEL;
+
+use anyhow::Result;
 use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
 use ndarray::{s, Array, Array2};
 use num_traits::{Num, NumCast};
+
 use std::cmp;
 use std::f64::consts::PI;
 use std::ops::Div;
@@ -292,7 +295,7 @@ fn try_overview<N>(
     win: &Window,
     // factor: f64,
     e_resample_alg: Option<ResampleAlg>,
-) -> Result<Array2<N>, MapEngineError>
+) -> Result<Array2<N>>
 where
     N: GdalType + Copy,
 {
@@ -319,9 +322,11 @@ where
         (TILE_SIZE, TILE_SIZE),
         e_resample_alg,
     )?;
-    let data = Array::from_iter(d.data)
-        .into_shape((TILE_SIZE, TILE_SIZE))
-        .unwrap();
+
+    // TODO:
+    // Is it possible to return from from_iter right away without having to
+    // assign it to data?
+    let data = Array::from_iter(d.data).into_shape((TILE_SIZE, TILE_SIZE))?;
     Ok(data)
 }
 
@@ -416,7 +421,7 @@ pub fn read_tile<N>(
     path: &Path,
     tile: &Tile,
     e_resample_alg: Option<ResampleAlg>,
-) -> Result<Array2<N>, MapEngineError>
+) -> Result<Array2<N>>
 where
     N: GdalType + Copy + Num + NumCast,
     N: ndarray::ScalarOperand,
@@ -424,7 +429,7 @@ where
     // let tile_size = TILE_SIZE as usize;
     let mercator = GlobalMercator::new(TILE_SIZE);
     let src = Dataset::open(path)?;
-    let geo = src.geo_transform().unwrap();
+    let geo = src.geo_transform()?;
     let geo = GeoTransform::new(&geo)?.to_gdal();
     let res = geo.geo[0];
     let orig_zoom = mercator.zoom_for_pixel_size(&res);

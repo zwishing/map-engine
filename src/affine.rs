@@ -1,4 +1,5 @@
-use crate::errors::MapEngineError;
+use anyhow::{anyhow, Result};
+
 use std::ops::Mul;
 
 #[derive(Debug, PartialEq)]
@@ -7,13 +8,12 @@ pub struct GeoTransform {
 }
 
 impl GeoTransform {
-    pub fn new(geo: &[f64]) -> Result<Self, MapEngineError> {
-        match geo.len() {
-            6 => {
-                let arr = [geo[0], geo[1], geo[2], geo[3], geo[4], geo[5]];
-                Ok(Self { geo: arr })
-            }
-            _ => panic!("Geotransform needs 6 values"),
+    pub fn new(geo: &[f64]) -> Result<Self> {
+        if geo.len() == 6 {
+            let arr = [geo[0], geo[1], geo[2], geo[3], geo[4], geo[5]];
+            Ok(Self { geo: arr })
+        } else {
+            Err(anyhow!("Geotransform needs 6 values"))
         }
     }
 
@@ -28,7 +28,7 @@ impl GeoTransform {
         (a, b, c, d, e, f)
     }
 
-    pub fn inv(&self) -> Result<Self, MapEngineError> {
+    pub fn inv(&self) -> Self {
         let (sa, sb, sc, sd, se, sf) = self.to_tuple();
 
         let idet = 1.0 / self.determinant();
@@ -39,7 +39,9 @@ impl GeoTransform {
         let re = sa * idet;
 
         let geo = [ra, rb, -sc * ra - sf * rb, rd, re, -sc * rd - sf * re];
-        Self::new(&geo)
+
+        // We know this is infallible so we just unwrap the result
+        Self::new(&geo).unwrap()
     }
 
     pub fn determinant(&self) -> f64 {
@@ -47,21 +49,24 @@ impl GeoTransform {
         a * e - b * d
     }
 
-    pub fn translation(&self, xoff: f64, yoff: f64) -> Result<Self, MapEngineError> {
+    pub fn translation(&self, xoff: f64, yoff: f64) -> Self {
         let geo = [1.0, 0.0, xoff, 0.0, 1.0, yoff];
-        Self::new(&geo)
+
+        // Same here, new() is infallible in this case,
+        // we are safe to unwrap the result
+        Self::new(&geo).unwrap()
     }
 
     pub fn xy(&self, row: u32, col: u32) -> (f64, f64) {
         let (coff, roff) = (0.5, 0.5);
-        let trans = self.translation(coff, roff).unwrap();
+        let trans = self.translation(coff, roff);
         let tmp = self * &trans;
         &tmp * (col as f64, row as f64)
     }
 
     pub fn rowcol(&self, x: f64, y: f64) -> (i32, i32) {
         let eps = 0.0;
-        let inv = self.inv().unwrap();
+        let inv = self.inv();
         let (fcol, frow) = &inv * (x + eps, y - eps);
 
         (frow.floor() as i32, fcol.floor() as i32)

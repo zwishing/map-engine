@@ -12,7 +12,7 @@ async fn geotransform_inv() {
     ];
     let geo_transform = GeoTransform::new(&geo).unwrap();
 
-    let inv = geo_transform.inv().unwrap();
+    let inv = geo_transform.inv();
     let expected_inv = GeoTransform::new(&[
         0.0,
         -0.057127933281983755,
