@@ -307,7 +307,7 @@ pub fn tile2win(tile: &Tile, geo: &GeoTransform) -> Result<Window, MapEngineErro
     let req_overview = 2f64.powf((orig_zoom as f64) - tile.z as f64);
     let (lng, lat) = tile.ul();
     let (x, y) = xy(lng, lat);
-    let (row, col) = geo.rowcol(x + res / 2.0, y - res / 2.0);
+    let (row, col) = geo.rowcol(x + res / 2.0, y - res / 2.0)?;
     let tile_size = TILE_SIZE as f64;
     // let row_off: isize = (((row as f64) / tile_size).round() as isize) * (tile_size as isize);
     // let col_off: isize = (((col as f64) / tile_size).round() as isize) * (tile_size as isize);
@@ -347,10 +347,7 @@ where
         (TILE_SIZE, TILE_SIZE),
         e_resample_alg,
     )?;
-    let data = Array::from_iter(d.data)
-        .into_shape((TILE_SIZE, TILE_SIZE))
-        .unwrap();
-    Ok(data)
+    Ok(Array::from_iter(d.data).into_shape((TILE_SIZE, TILE_SIZE))?)
 }
 
 // Read pixels within a Window
@@ -451,9 +448,9 @@ where
 {
     let src = Dataset::open(path)?;
     // let tile_size = TILE_SIZE as usize;
-    let geo = src.geo_transform().unwrap();
-    let geo = GeoTransform::new(&geo)?.to_gdal();
-    let win = tile2win(&tile, &geo)?;
+    let geo = src.geo_transform()?;
+    let geo = GeoTransform::new(&geo).to_gdal();
+    let win = tile2win(tile, &geo)?;
 
     // dbg!(&tile);
     // dbg!(&res);:w

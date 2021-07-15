@@ -15,17 +15,14 @@ async fn test_init_state() {
             extent: Some(Window::new(0, 0, 512, 512)),
             path: "src/tests/data/chile_optimised.tif".to_string(),
             name: "chile_optimised".to_string(),
-            geotransform: Some(
-                GeoTransform::new(&[
-                    152.8740565703525,
-                    0.0,
-                    -8140237.7643,
-                    0.0,
-                    -152.8740565703525,
-                    -4383204.95,
-                ])
-                .unwrap(),
-            ),
+            geotransform: Some(GeoTransform::new(&[
+                152.8740565703525,
+                0.0,
+                -8140237.7643,
+                0.0,
+                -152.8740565703525,
+                -4383204.95,
+            ])),
             no_data_value: Some(vec![0.0]),
         };
         assert_eq!(state.maps.get("chile_optimised").unwrap(), &expected);
@@ -59,7 +56,7 @@ async fn test_get_tile() {
     assert_eq!(response.status(), StatusCode::Ok);
     assert_eq!(response.content_type(), Some(mime::PNG));
     let png_data = response.body_bytes().await.unwrap();
-    let empty = empty_png();
+    let empty = empty_png().unwrap();
     assert_eq!(png_data, empty);
 
     // Ok

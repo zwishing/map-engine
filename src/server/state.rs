@@ -40,7 +40,7 @@ pub fn init_state(conf_path: &str) -> Result<State, MapEngineError> {
         };
 
         let geo = src.geo_transform().unwrap();
-        let geo = GeoTransform::new(&geo)?.to_gdal();
+        let geo = GeoTransform::new(&geo).to_gdal();
         map.geotransform = Some(geo);
 
         if map.no_data_value.is_none() {
@@ -52,7 +52,7 @@ pub fn init_state(conf_path: &str) -> Result<State, MapEngineError> {
         maps.insert(map.name.clone(), map);
     }
 
-    let empty_png = empty_png();
+    let empty_png = empty_png()?;
 
     Ok(State { maps, empty_png })
 }

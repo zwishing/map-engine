@@ -100,13 +100,14 @@ where
 }
 
 /// Fully-transparent tile served when the requested tile does not intersect the map extent
-pub fn empty_png() -> Vec<u8> {
+pub fn empty_png() -> Result<Vec<u8>, MapEngineError> {
     let arr: Array2<f64> = Array::zeros((TILE_SIZE, TILE_SIZE));
     let styled = style_tile(arr, viridis(0.0, 1.0), 0.0);
     let mut buffer = Vec::<u8>::new();
     let mut w: BufWriter<&mut Vec<u8>> = BufWriter::new(buffer.as_mut());
-    write_rgba8(styled, &mut w).unwrap();
-    w.flush().unwrap();
+    write_rgba8(styled, &mut w)?;
+    w.flush()?;
     drop(w);
-    buffer
+
+    Ok(buffer)
 }
