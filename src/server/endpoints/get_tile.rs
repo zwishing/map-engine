@@ -1,6 +1,6 @@
-use crate::server::{state::State, SUPPORTED_FORMATS};
+use crate::cmap;
+use crate::server::{mapsettings::MapSettings, state::State, SUPPORTED_FORMATS};
 use crate::{
-    cmap::viridis,
     png::{style_tile, write_rgba8},
     tiles::{intersection, read_tile, tile2win, Tile},
 };
@@ -48,9 +48,10 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
     // TODO: Deal with error
     let arr: Array2<f64> = read_tile(path, &tile, None).unwrap();
 
+    let style_gradient = make_gradient_from_map_settings(req_map);
     let band = 1;
     let no_data_value = req_map.no_data_value.as_ref().unwrap()[band - 1];
-    let styled = style_tile(arr, viridis(0.0, 27412.0), no_data_value);
+    let styled = style_tile(arr, style_gradient, no_data_value);
 
     let mut buffer = Vec::<u8>::new();
     let mut w: BufWriter<&mut Vec<u8>> = BufWriter::new(buffer.as_mut());
@@ -62,4 +63,111 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
         .content_type(mime::PNG)
         .body(buffer);
     Ok(response)
+}
+
+pub fn make_gradient_from_map_settings(req_map: &MapSettings) -> cmap::GradientLinearRGBA {
+    // These values should be calculated from the raster instead
+    // of being hardcoded here.
+    let vmin = req_map.vmin.unwrap_or(0.0f64);
+    let vmax = req_map.vmax.unwrap_or(27412.0f64);
+
+    let style = &req_map.style;
+    let style_function = if let Some(style) = style {
+        match &style[..] {
+            "viridis" => cmap::viridis,
+            "inferno" => cmap::inferno,
+            _ => cmap::viridis,
+        }
+    } else {
+        cmap::viridis
+    };
+
+    let style_custom = &req_map.style_custom;
+
+    if let Some(style_custom) = style_custom {
+        cmap::make_gradient(vmin, vmax, &style_custom[..])
+    } else {
+        style_function(vmin, vmax)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use palette::rgb::Rgb;
+    use palette::Alpha;
+
+    #[async_std::test]
+    async fn test_make_gradient_from_map_settings_inferno() {
+        let mut settings = MapSettings::default();
+        settings.style = Some(String::from("inferno"));
+        settings.vmin = Some(0.0);
+        settings.vmax = Some(100.0);
+
+        let gradient = make_gradient_from_map_settings(&settings);
+        let expected = crate::cmap::inferno(0.0, 100.0);
+
+        assert_eq!(expected.get(0.0), gradient.get(0.0));
+        assert_eq!(expected.get(100.0), gradient.get(100.0));
+
+        let start = Alpha::<Rgb<_, _>, _>::new(0.001462, 0.000466, 0.013866, 1.);
+        assert_eq!(gradient.get(0.0), start);
+
+        let end = Alpha::<Rgb<_, _>, _>::new(0.988362f64, 0.998364, 0.644924, 1.);
+        assert_eq!(gradient.get(100.0), end);
+    }
+
+    #[async_std::test]
+    async fn test_make_gradient_from_map_settings_viridis() {
+        let mut settings = MapSettings::default();
+        settings.style = Some(String::from("viridis"));
+        settings.vmin = Some(0.0);
+        settings.vmax = Some(100.0);
+
+        let gradient = make_gradient_from_map_settings(&settings);
+
+        let start = Alpha::<Rgb<_, _>, _>::new(0.267004, 0.004874, 0.329415, 1.);
+        assert_eq!(gradient.get(0.0), start);
+
+        let end = Alpha::<Rgb<_, _>, _>::new(0.993248, 0.906157, 0.143936, 1.);
+        assert_eq!(gradient.get(100.0), end);
+    }
+
+    #[async_std::test]
+    async fn test_make_gradient_from_map_settings_using_default() {
+        let mut settings = MapSettings::default();
+        settings.vmin = Some(0.0);
+        settings.vmax = Some(100.0);
+
+        let gradient = make_gradient_from_map_settings(&settings);
+
+        let start = Alpha::<Rgb<_, _>, _>::new(0.267004, 0.004874, 0.329415, 1.);
+        assert_eq!(gradient.get(0.0), start);
+        let end = Alpha::<Rgb<_, _>, _>::new(0.993248, 0.906157, 0.143936, 1.);
+        assert_eq!(gradient.get(100.0), end);
+
+        settings.style = Some(String::from("non-existent"));
+        let gradient = make_gradient_from_map_settings(&settings);
+
+        let start = Alpha::<Rgb<_, _>, _>::new(0.267004, 0.004874, 0.329415, 1.);
+        assert_eq!(gradient.get(0.0), start);
+        let end = Alpha::<Rgb<_, _>, _>::new(0.993248, 0.906157, 0.143936, 1.);
+        assert_eq!(gradient.get(100.0), end);
+    }
+
+    #[async_std::test]
+    async fn test_make_gradient_from_map_settings_style_custom() {
+        let settings = MapSettings {
+            style_custom: Some(vec![(0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.0, 1.0)]),
+            vmin: Some(0.0),
+            vmax: Some(100.0),
+            ..Default::default()
+        };
+
+        let gradient = make_gradient_from_map_settings(&settings);
+        let start = Alpha::<Rgb<_, _>, _>::new(0.0, 0.0, 0.0, 1.0);
+        assert_eq!(gradient.get(0.0), start);
+        let end = Alpha::<Rgb<_, _>, _>::new(1.0, 1.0, 1.0, 1.0);
+        assert_eq!(gradient.get(100.0), end);
+    }
 }

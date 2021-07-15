@@ -1,6 +1,6 @@
 use crate::affine::GeoTransform;
 use crate::png::empty_png;
-use crate::server::{endpoints::get_tile, mapsettings::MapSettings, state::init_state};
+use crate::server::{endpoints::get_tile, mapsettings::MapSettings, state::State};
 use crate::tests::test_helpers::create_config;
 use crate::tiles::Window;
 use tide::http::mime;
@@ -10,7 +10,7 @@ use tide_testing::TideTestingExt;
 #[async_std::test]
 async fn test_init_state() {
     let conf_path = create_config(true);
-    if let Ok(state) = init_state(&conf_path) {
+    if let Ok(state) = State::from_file(&conf_path) {
         let expected = MapSettings {
             extent: Some(Window::new(0, 0, 512, 512)),
             path: "src/tests/data/chile_optimised.tif".to_string(),
@@ -24,6 +24,10 @@ async fn test_init_state() {
                 -4383204.95,
             ])),
             no_data_value: Some(vec![0.0]),
+            style: None,
+            style_custom: None,
+            vmax: None,
+            vmin: None,
         };
         assert_eq!(state.maps.get("chile_optimised").unwrap(), &expected);
     };
@@ -33,8 +37,9 @@ async fn test_init_state() {
 #[async_std::test]
 async fn test_get_tile() {
     let conf_path = create_config(false);
-    let state = init_state(&conf_path).unwrap();
+    let state = State::from_file(&conf_path).unwrap();
     let mut app = tide::with_state(state);
+
     app.at("/:map_name/:z/:x/:y").get(get_tile);
 
     let mut response = app.get("/missing/0/0/0.png").await.unwrap();

@@ -2,7 +2,7 @@ use crate::{affine::GeoTransform, tiles::Window};
 use serde::{Deserialize, Serialize};
 
 /// Configurable setting for individual maps.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MapSettings {
     /// Valid extent. If not provided, it defaults to the total image extent.
     pub extent: Option<Window>,
@@ -15,4 +15,12 @@ pub struct MapSettings {
     pub geotransform: Option<GeoTransform>,
     /// Pixel value to make transparent.
     pub no_data_value: Option<Vec<f64>>,
+    /// Gradient
+    pub style: Option<String>,
+    /// Custom Gradient
+    pub style_custom: Option<Vec<(f64, f64, f64, f64)>>,
+    /// Minimum pixel value
+    pub vmin: Option<f64>,
+    /// Maximum pixel value
+    pub vmax: Option<f64>,
 }
