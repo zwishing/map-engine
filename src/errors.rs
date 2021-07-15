@@ -1,34 +1,25 @@
+use ndarray::ShapeError;
+
 use gdal::errors::GdalError;
 use png::EncodingError;
-use std::io::Error;
+use thiserror::Error;
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Error, Debug)]
 pub enum MapEngineError {
-    TileError,
-    AffineError,
+    #[error("TileError: {0}")]
+    TileError(String),
+    #[error("AffineError: {0}")]
+    AffineError(String),
+    #[error("Error {0}")]
     Msg(String),
-}
-
-impl From<GdalError> for MapEngineError {
-    fn from(err: GdalError) -> Self {
-        MapEngineError::Msg(format!("{}", err))
-    }
-}
-
-impl From<EncodingError> for MapEngineError {
-    fn from(err: EncodingError) -> Self {
-        MapEngineError::Msg(format!("{}", err))
-    }
-}
-
-impl From<Error> for MapEngineError {
-    fn from(err: Error) -> Self {
-        MapEngineError::Msg(format!("{}", err))
-    }
-}
-
-impl From<serde_json::Error> for MapEngineError {
-    fn from(err: serde_json::Error) -> Self {
-        MapEngineError::Msg(format!("{}", err))
-    }
+    #[error(transparent)]
+    StdError(#[from] std::io::Error),
+    #[error(transparent)]
+    EncodingError(#[from] EncodingError),
+    #[error(transparent)]
+    SerdeError(#[from] serde_json::Error),
+    #[error(transparent)]
+    GdalError(#[from] GdalError),
+    #[error(transparent)]
+    ShapeError(#[from] ShapeError),
 }

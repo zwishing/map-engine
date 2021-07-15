@@ -31,7 +31,7 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
 
     let tile = Tile::new(x, y, z);
 
-    let win = tile2win(&tile, &req_map.geotransform.as_ref().unwrap()).expect("Invalid tile");
+    let win = tile2win(&tile, req_map.geotransform.as_ref().unwrap()).expect("Invalid tile");
     if intersection(&[win, req_map.extent.unwrap()]).is_none() {
         info!(
             "{:?} does not intersect {}. Returning empty {}",
@@ -46,7 +46,7 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
     let path = Path::new(&req_map.path);
 
     // TODO: Deal with error
-    let arr: Array2<f64> = read_tile(&path, &tile, None).unwrap();
+    let arr: Array2<f64> = read_tile(path, &tile, None).unwrap();
 
     let band = 1;
     let no_data_value = req_map.no_data_value.as_ref().unwrap()[band - 1];
