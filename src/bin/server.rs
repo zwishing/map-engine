@@ -1,30 +1,39 @@
-//! An HTTP tile server.
-//!
-//! It serves tiles following the XYZ scheme (e.g. http://{host}/{map_name}/{z}/{x}/{y}.{ext}).
-//!
-//! The sources should be defined in a json config file like this:
-//!
-//! ```json
-//! [
-//!     {
-//!         "name": "chile_optimised",
-//!         "path": "/path/to/file.tif"
-//!     }
-//! ]
-//! ```
-//!
-//! that should be passed as a parameter when running the server:
-//!
-//! ```bash
-//! map_engine_server --config config_file.json
-//! ```
+/*!
+An HTTP tile server.
+
+It serves tiles following the XYZ scheme (e.g. http://{host}/{map_name}/{z}/{x}/{y}.{ext}).
+
+The sources should be defined in a json config file like this:
+
+```json
+[
+    {
+        "name": "chile_optimised",
+        "path": "/path/to/file.tif",
+        "style": "inferno",
+        "style_custom": [
+            [0.0, 0.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0, 1.0]
+        ],
+        "vmin": 0.0,
+        "vmax": 27412.0
+    }
+]
+```
+
+that should be passed as a parameter when running the server:
+
+```bash
+map_engine_server --config config_file.json
+```
+*/
 extern crate clap;
 extern crate pretty_env_logger;
 
 use clap::{crate_authors, crate_name, crate_version, App, Arg};
 use dotenv::dotenv;
 use map_engine::server::endpoints::get_tile;
-use map_engine::server::state::{init_state, State};
+use map_engine::server::state::State;
 use std::env;
 use tide::Server;
 
@@ -57,7 +66,7 @@ async fn main() -> tide::Result<()> {
 }
 
 async fn create_app(conf_path: &str) -> Server<State> {
-    let state = init_state(conf_path).unwrap();
+    let state = State::from_file(conf_path).unwrap();
     let mut app = tide::with_state(state);
 
     app.at("/:map_name/:z/:x/:y").get(get_tile);
