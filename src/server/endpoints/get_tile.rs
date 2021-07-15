@@ -1,7 +1,7 @@
 use crate::cmap;
 use crate::server::{mapsettings::MapSettings, state::State, SUPPORTED_FORMATS};
 use crate::{
-    png::{style_tile, write_rgba8},
+    png::{style_tile, write_rgba8, EMPTY_PNG},
     tiles::{intersection, read_tile, tile2win, Tile},
 };
 use ndarray::Array2;
@@ -39,7 +39,7 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
         );
         return Ok(Response::builder(StatusCode::Ok)
             .content_type(mime::PNG)
-            .body(req.state().empty_png.clone()));
+            .body(EMPTY_PNG.clone()));
     }
 
     info!("Processing {:?} ({:?}) for {:?}", tile, ext, map_name);
@@ -66,8 +66,8 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
 }
 
 pub fn make_gradient_from_map_settings(req_map: &MapSettings) -> cmap::GradientLinearRGBA {
-    // These values should be calculated from the raster instead
-    // of being hardcoded here.
+    // TODO: These values should be calculated from the raster instead of being
+    // hardcoded here.
     let vmin = req_map.vmin.unwrap_or(0.0f64);
     let vmax = req_map.vmax.unwrap_or(27412.0f64);
 

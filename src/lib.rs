@@ -1,5 +1,7 @@
 #[macro_use]
 extern crate log;
+extern crate lazy_static;
+
 #[cfg(test)]
 mod tests;
 
