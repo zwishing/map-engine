@@ -378,39 +378,49 @@ where
     };
 
     let inter = inter.unwrap();
-    if inter.height >= win.height || inter.width >= win.width {
+    if (inter.height >= win.height || inter.width >= win.width)
+        && (win.col_off >= 0 && win.row_off >= 0)
+    {
         // The image is larger than the tile. Return None to proceed normally (try_overview)
         return None;
     }
     // The image is smaller than the tile
-    let factor = win.width / inter.width;
+    let factor = (
+        win.width as f64 / inter.width as f64,
+        win.height as f64 / inter.height as f64,
+    );
+    let into_shape = (
+        (TILE_SIZE as f64 / factor.0).floor() as usize,
+        (TILE_SIZE as f64 / factor.1).floor() as usize,
+    );
     let d = band
         .read_as::<N>(
             (inter.col_off, inter.row_off),
             (inter.width, inter.height),
-            (TILE_SIZE / factor, TILE_SIZE / factor),
+            into_shape,
             e_resample_alg,
         )
         .unwrap_or_else(|_| panic!("Cannot read window {:?} from {:?}", inter, src));
 
     let data = Array::from_iter(d.data)
-        .into_shape((TILE_SIZE / factor, TILE_SIZE / factor))
+        .into_shape((into_shape.1, into_shape.0))
         .unwrap();
     let col_off = if win.col_off < 0 {
-        (TILE_SIZE as f64 * (win.col_off.abs() as f64 / win.width as f64)).trunc() as usize
+        (TILE_SIZE as f64 * (win.col_off as f64 / win.width as f64)).trunc() as isize
     } else {
         0
     };
     let row_off = if win.row_off < 0 {
-        (TILE_SIZE as f64 * (win.row_off.abs() as f64 / win.height as f64)).trunc() as usize
+        (TILE_SIZE as f64 * (win.row_off as f64 / win.height as f64)).trunc() as isize
     } else {
         0
     };
+    let row_range =
+        row_off.abs()..cmp::min(row_off.abs() + data.shape()[0] as isize, TILE_SIZE as isize);
+    let col_range =
+        col_off.abs()..cmp::min(col_off.abs() + data.shape()[1] as isize, TILE_SIZE as isize);
     container_arr
-        .slice_mut(s![
-            row_off..(row_off + data.shape()[0]),
-            col_off..(col_off + data.shape()[1])
-        ])
+        .slice_mut(s![row_range, col_range])
         .assign(&data);
     Some(container_arr)
 }
@@ -550,6 +560,11 @@ mod tests {
             .into_shape((3, 3))
             .unwrap();
         assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+        // This tile doesn't exists but it simulate some cases
+        let win = Window::new(0, -512, 512, 512 * 2);
+        let arr: Option<Array2<f64>> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average));
+        assert!(arr.is_some());
     }
 
     #[test]
