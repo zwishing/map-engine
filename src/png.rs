@@ -1,3 +1,5 @@
+use lazy_static::lazy_static;
+
 use crate::cmap::viridis;
 use gdal::raster::GdalType;
 use ndarray::{Array, Array2, Array3};
@@ -110,4 +112,8 @@ pub fn empty_png() -> Result<Vec<u8>, MapEngineError> {
     drop(w);
 
     Ok(buffer)
+}
+
+lazy_static! {
+    pub static ref EMPTY_PNG: Vec<u8> = empty_png().unwrap();
 }

@@ -1,6 +1,5 @@
 use crate::{
-    affine::GeoTransform, errors::MapEngineError, png::empty_png, server::mapsettings::MapSettings,
-    tiles::Window,
+    affine::GeoTransform, errors::MapEngineError, server::mapsettings::MapSettings, tiles::Window,
 };
 use gdal::Dataset;
 use std::collections::HashMap;
@@ -13,8 +12,6 @@ use std::path::Path;
 pub struct State {
     /// Settings for the served maps
     pub maps: HashMap<String, MapSettings>,
-    /// Fully-transparent tile served when the requested tile does not intersect the map extent
-    pub empty_png: Vec<u8>,
 }
 
 impl State {
@@ -22,7 +19,7 @@ impl State {
     ///
     /// # Arguments
     ///
-    /// * `config_path` - Path to the config file.
+    /// * `conf_path` - Path to the config file.
     pub fn from_file(conf_path: &str) -> Result<Self, MapEngineError> {
         let path = Path::new(conf_path);
         let file = File::open(&path)?;
@@ -57,8 +54,6 @@ impl State {
             maps.insert(map.name.clone(), map);
         }
 
-        let empty_png = empty_png()?;
-
-        Ok(State { maps, empty_png })
+        Ok(State { maps })
     }
 }

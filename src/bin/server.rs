@@ -57,11 +57,13 @@ async fn main() -> tide::Result<()> {
         .get_matches();
 
     let conf_path = matches.value_of("config").expect("No config file provided");
-    let app = create_app(conf_path).await;
 
     let host = env::var("MAP_ENGINE_HOST").unwrap_or_else(|_| String::from("127.0.0.1"));
     let port = env::var("MAP_ENGINE_PORT").unwrap_or_else(|_| String::from("8080"));
+
+    let app = create_app(conf_path).await;
     app.listen(format!("{}:{}", host, port)).await?;
+
     Ok(())
 }
 
