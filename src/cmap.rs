@@ -50,6 +50,15 @@ pub fn make_gradient(vmin: f64, vmax: f64, rgba: &[(f64, f64, f64, f64)]) -> Gra
     Gradient::with_domain(cols)
 }
 
+#[allow(clippy::type_complexity)]
+pub fn make_gradient_with_breaks(nums: &[(f64, (f64, f64, f64, f64))]) -> GradientLinearRGBA {
+    let cols = nums
+        .iter()
+        .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
+        .collect();
+    Gradient::with_domain(cols)
+}
+
 /// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/viridis.png)
 pub fn viridis(vmin: f64, vmax: f64) -> GradientLinearRGBA {
     make_gradient(vmin, vmax, &VIRIDIS7)

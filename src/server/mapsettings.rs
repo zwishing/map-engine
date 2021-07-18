@@ -15,12 +15,24 @@ pub struct MapSettings {
     pub geotransform: Option<GeoTransform>,
     /// Pixel value to make transparent.
     pub no_data_value: Option<Vec<f64>>,
-    /// Gradient
-    pub style: Option<String>,
-    /// Custom Gradient
-    pub style_custom: Option<Vec<(f64, f64, f64, f64)>>,
+    /// Style definition
+    pub style: Option<Style>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Style {
+    /// Name of an available colour map (See: [`crate::cmap`])
+    pub name: Option<String>,
+    pub colours: Option<ColourDefinition>,
     /// Minimum pixel value
     pub vmin: Option<f64>,
     /// Maximum pixel value
     pub vmax: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ColourDefinition {
+    Colours(Vec<(f64, f64, f64, f64)>),
+    ColoursAndBreaks(Vec<(f64, (f64, f64, f64, f64))>),
 }

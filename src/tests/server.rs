@@ -25,9 +25,6 @@ async fn test_init_state() {
             ])),
             no_data_value: Some(vec![0.0]),
             style: None,
-            style_custom: None,
-            vmax: None,
-            vmin: None,
         };
         assert_eq!(state.maps.get("chile_optimised").unwrap(), &expected);
     };
