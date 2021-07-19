@@ -380,6 +380,8 @@ where
     let inter = inter.unwrap();
     if (inter.height >= win.height || inter.width >= win.width)
         && (win.col_off >= 0 && win.row_off >= 0)
+        && (win.row_off + win.height as isize) < raster_win.height as isize
+        && (win.col_off + win.width as isize) < raster_win.width as isize
     {
         // The image is larger than the tile. Return None to proceed normally (try_overview)
         return None;
@@ -561,8 +563,12 @@ mod tests {
             .unwrap();
         assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 
-        // This tile doesn't exists but it simulate some cases
+        // These tiles don't exist but they simulate some cases
         let win = Window::new(0, -512, 512, 512 * 2);
+        let arr: Option<Array2<f64>> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average));
+        assert!(arr.is_some());
+
+        let win = Window::new(0, 256, 512, 512 * 2);
         let arr: Option<Array2<f64>> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average));
         assert!(arr.is_some());
     }
