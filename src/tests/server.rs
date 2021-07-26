@@ -1,34 +1,47 @@
+use std::io::Write;
+
 use crate::affine::GeoTransform;
 use crate::png::empty_png;
 use crate::server::{endpoints::get_tile, mapsettings::MapSettings, state::State};
 use crate::tests::test_helpers::create_config;
 use crate::tiles::Window;
+
+use tempfile::NamedTempFile;
+
 use tide::http::mime;
 use tide::http::StatusCode;
 use tide_testing::TideTestingExt;
 
 #[async_std::test]
-async fn test_init_state() {
+async fn test_init_state_succeeds() {
     let conf_path = create_config(true);
-    if let Ok(state) = State::from_file(&conf_path) {
-        let expected = MapSettings {
-            extent: Some(Window::new(0, 0, 512, 512)),
-            path: "src/tests/data/chile_optimised.tif".to_string(),
-            name: "chile_optimised".to_string(),
-            geotransform: Some(GeoTransform::new(&[
-                152.8740565703525,
-                0.0,
-                -8140237.7643,
-                0.0,
-                -152.8740565703525,
-                -4383204.95,
-            ])),
-            no_data_value: Some(vec![0.0]),
-            style: None,
-        };
-        assert_eq!(state.maps.get("chile_optimised").unwrap(), &expected);
+
+    let expected = MapSettings {
+        extent: Some(Window::new(0, 0, 512, 512)),
+        path: "src/tests/data/chile_optimised.tif".to_string(),
+        name: "chile_optimised".to_string(),
+        geotransform: Some(GeoTransform::new(&[
+            152.8740565703525,
+            0.0,
+            -8140237.7643,
+            0.0,
+            -152.8740565703525,
+            -4383204.95,
+        ])),
+        no_data_value: Some(vec![0.0]),
+        style: None,
     };
-    std::fs::remove_file(conf_path).unwrap();
+    let state = State::from_file(&conf_path).unwrap();
+    assert_eq!(&expected, state.maps.get("chile_optimised").unwrap());
+}
+
+#[async_std::test]
+async fn test_init_state_fails() {
+    let mut file = NamedTempFile::new().unwrap();
+    writeln!(file, "invalid-json").unwrap();
+
+    let state = State::from_file(file.path().to_str().unwrap());
+    assert!(state.is_err());
 }
 
 #[async_std::test]
