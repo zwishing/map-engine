@@ -4,7 +4,7 @@ use crate::mercator::GlobalMercator;
 use crate::MAXZOOMLEVEL;
 use gdal::raster::{GdalType, RasterBand, ResampleAlg};
 use gdal::Dataset;
-use ndarray::{s, Array, Array2};
+use ndarray::{s, Array, Array2, Array3};
 use num_traits::{Num, NumCast};
 use serde::{Deserialize, Serialize};
 use std::cmp;
@@ -440,20 +440,21 @@ where
 /// ```
 /// use gdal::raster::ResampleAlg;
 /// use map_engine::tiles::{read_tile, Tile};
-/// use ndarray::{Array2};
+/// use ndarray::Array3;
 /// use std::path::Path;
 ///
 /// let path = Path::new("src/tests/data/chile_optimised.tif");
 /// assert!(path.exists());
 /// let tile = Tile::new(304, 624, 10);
-/// let arr: Array2<f64> = read_tile(&path, &tile, Some(ResampleAlg::Average)).unwrap();
-/// assert_eq!(arr.shape(), &[256, 256]);
+/// let arr: Array3<f64> = read_tile(&path, &tile, Some(&[1]), Some(ResampleAlg::Average)).unwrap();
+/// assert_eq!(arr.shape(), &[1, 256, 256]);
 /// ```
 pub fn read_tile<N>(
     path: &Path,
     tile: &Tile,
+    bands: Option<&[isize]>,
     e_resample_alg: Option<ResampleAlg>,
-) -> Result<Array2<N>, MapEngineError>
+) -> Result<Array3<N>, MapEngineError>
 where
     N: GdalType + Copy + Num + NumCast,
     N: ndarray::ScalarOperand,
@@ -471,20 +472,31 @@ where
     // dbg!(&req_overview);
     // dbg!(&win);
 
-    // TODO: Iterate all bands
-    let band = src.rasterband(1)?;
+    let all_bands: Vec<_> = (1..=src.raster_count()).collect();
+    let bands = bands.unwrap_or(&all_bands);
 
-    let data = try_boundless(&src, &band, &win, e_resample_alg);
-    if let Some(d) = data {
-        return Ok(d);
+    let mut container_arr = Array3::<N>::zeros((bands.len(), TILE_SIZE, TILE_SIZE));
+
+    for (out_idx, band_index) in bands.iter().enumerate() {
+        let band = src.rasterband(*band_index)?;
+
+        let band_data = try_boundless(&src, &band, &win, e_resample_alg);
+        let band_data = if let Some(d) = band_data {
+            d
+        } else {
+            try_overview(
+                &band,
+                &win,
+                // req_overview as f64,
+                e_resample_alg,
+            )?
+        };
+
+        container_arr
+            .slice_mut(s![out_idx, .., ..])
+            .assign(&band_data);
     }
-
-    try_overview(
-        &band,
-        &win,
-        // req_overview as f64,
-        e_resample_alg,
-    )
+    Ok(container_arr)
 }
 
 #[test]

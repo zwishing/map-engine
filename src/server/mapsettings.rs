@@ -19,7 +19,7 @@ pub struct MapSettings {
     pub style: Option<Style>,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Style {
     /// Name of an available colour map (See: [`crate::cmap`])
     pub name: Option<String>,
@@ -28,6 +28,23 @@ pub struct Style {
     pub vmin: Option<f64>,
     /// Maximum pixel value
     pub vmax: Option<f64>,
+    /// Band index
+    pub bands: Option<Vec<isize>>,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            name: None,
+            colours: Some(ColourDefinition::Colours(vec![
+                (0., 0., 0., 1.),
+                (1., 1., 1., 1.),
+            ])),
+            vmin: Some(0.),
+            vmax: Some(1.),
+            bands: Some(vec![1]),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -35,4 +52,5 @@ pub struct Style {
 pub enum ColourDefinition {
     Colours(Vec<(f64, f64, f64, f64)>),
     ColoursAndBreaks(Vec<(f64, (f64, f64, f64, f64))>),
+    RGB([f64; 3], [f64; 3]),
 }

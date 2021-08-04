@@ -2,7 +2,7 @@ use lazy_static::lazy_static;
 
 use crate::cmap::viridis;
 use gdal::raster::GdalType;
-use ndarray::{Array, Array2, Array3};
+use ndarray::{Array, Array3, Axis};
 use num_traits::Num;
 use num_traits::NumCast;
 use std::fs::File;
@@ -10,7 +10,7 @@ use std::io::BufWriter;
 use std::io::Write;
 use std::path::Path;
 
-use crate::cmap::GradientLinearRGBA;
+use crate::cmap::Composite;
 use crate::errors::MapEngineError;
 use crate::tiles::TILE_SIZE;
 
@@ -39,31 +39,25 @@ pub fn write_rgba8<W: Write>(arr: Array3<u8>, w: W) -> Result<(), MapEngineError
 /// * `cmap` - A colour map that maps pixel values to rgba. At the moment, only gradients are
 /// supported.
 /// * `no_data_value` - Pixel value to be set as fully transparent.
-pub fn style_tile<N>(arr: Array2<N>, cmap: GradientLinearRGBA, no_data_value: f64) -> Array3<u8>
+pub fn style_tile<N>(arr: &Array3<N>, cmap: Composite, no_data_values: Vec<f64>) -> Array3<u8>
 where
     N: GdalType + Copy + Num + NumCast,
     N: ndarray::ScalarOperand + std::fmt::Debug,
 {
-    let arr_f64: Array2<f64> = arr.mapv(|v| {
+    let arr_f64: Array3<f64> = arr.mapv(|v| {
         v.to_f64()
             .unwrap_or_else(|| panic!("Cannot cast {:?} to f64", v))
     });
 
     Array::from_iter(
         arr_f64
-            .mapv(|v| {
-                let (r, g, b, a) = cmap.get(v).into_components();
-                let a = if ((v) - no_data_value).abs() < f64::EPSILON {
-                    0u8
-                } else {
-                    (a * 255.0) as u8
-                };
-                [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]
-            })
+            .lanes(Axis(0))
+            .into_iter()
+            .map(|v| cmap.get(&v.to_vec(), Some(&no_data_values)))
             .into_iter()
             .flatten(),
     )
-    .into_shape((arr.shape()[0], arr.shape()[1], 4))
+    .into_shape((arr.shape()[1], arr.shape()[2], 4))
     .expect("Cannot convert to RGBA")
 }
 
@@ -79,12 +73,12 @@ where
 /// * `cmap` - A colour map that maps pixel values to rgba. At the moment, only gradients are
 /// supported.
 pub fn write_tile<N>(
-    arr: Array2<N>,
+    arr: &Array3<N>,
     out_path: &Path,
-    no_data_value: f64,
+    no_data_values: Vec<f64>,
     vmin: f64,
     vmax: f64,
-    cmap: Option<GradientLinearRGBA>,
+    cmap: Option<Composite>,
 ) -> Result<(), MapEngineError>
 where
     N: GdalType + Copy + Num + NumCast,
@@ -92,8 +86,8 @@ where
 {
     let styled = style_tile(
         arr,
-        cmap.unwrap_or_else(|| viridis(vmin, vmax)),
-        no_data_value,
+        cmap.unwrap_or_else(|| Composite::new_gradient(vmin, vmax, &viridis)),
+        no_data_values,
     );
     let file = File::create(out_path)?;
     let w = &mut BufWriter::new(file);
@@ -103,8 +97,8 @@ where
 
 /// Fully-transparent tile served when the requested tile does not intersect the map extent
 pub fn empty_png() -> Result<Vec<u8>, MapEngineError> {
-    let arr: Array2<f64> = Array::zeros((TILE_SIZE, TILE_SIZE));
-    let styled = style_tile(arr, viridis(0.0, 1.0), 0.0);
+    let arr: Array3<f64> = Array::zeros((1, TILE_SIZE, TILE_SIZE));
+    let styled = style_tile(&arr, Composite::new_gradient(0.0, 1.0, &viridis), vec![0.0]);
     let mut buffer = Vec::<u8>::new();
     let mut w: BufWriter<&mut Vec<u8>> = BufWriter::new(buffer.as_mut());
     write_rgba8(styled, &mut w)?;

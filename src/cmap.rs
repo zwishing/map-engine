@@ -40,18 +40,18 @@ const INFERNO7: [(f64, f64, f64, f64); 7] = [
 /// * `vmin` - Lower limit (pixel value) of the gradient.
 /// * `vmax` - Upper limit (pixel value) of the gradient.
 /// * `rgba` - Sequence of rgba tuples.
-pub fn make_gradient(vmin: f64, vmax: f64, rgba: &[(f64, f64, f64, f64)]) -> GradientLinearRGBA {
+pub fn make_gradient(vmin: f64, vmax: f64, rgba: Vec<(f64, f64, f64, f64)>) -> GradientLinearRGBA {
     let nums = Array::linspace(vmin, vmax, rgba.len());
     let cols = nums
         .iter()
         .zip(rgba)
-        .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
+        .map(|(v, comps)| (*v, LinSrgba::from_components(comps)))
         .collect();
     Gradient::with_domain(cols)
 }
 
 #[allow(clippy::type_complexity)]
-pub fn make_gradient_with_breaks(nums: &[(f64, (f64, f64, f64, f64))]) -> GradientLinearRGBA {
+pub fn make_gradient_with_breaks(nums: Vec<(f64, (f64, f64, f64, f64))>) -> GradientLinearRGBA {
     let cols = nums
         .iter()
         .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
@@ -61,12 +61,138 @@ pub fn make_gradient_with_breaks(nums: &[(f64, (f64, f64, f64, f64))]) -> Gradie
 
 /// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/viridis.png)
 pub fn viridis(vmin: f64, vmax: f64) -> GradientLinearRGBA {
-    make_gradient(vmin, vmax, &VIRIDIS7)
+    make_gradient(vmin, vmax, VIRIDIS7.to_vec())
 }
 
 /// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/inferno.png)
 pub fn inferno(vmin: f64, vmax: f64) -> GradientLinearRGBA {
-    make_gradient(vmin, vmax, &INFERNO7)
+    make_gradient(vmin, vmax, INFERNO7.to_vec())
+}
+
+pub struct Composite {
+    vmin: Option<Vec<f64>>,
+    vmax: Option<Vec<f64>>,
+    #[allow(clippy::type_complexity)]
+    cmap_f: Option<Box<dyn Fn(Option<Vec<f64>>, Option<Vec<f64>>) -> GradientLinearRGBA>>,
+    display: Option<String>,
+}
+
+impl std::fmt::Display for Composite {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::result::Result<(), std::fmt::Error> {
+        write!(f, "{}", self.display.as_ref().unwrap_or(&"".to_string()))
+    }
+}
+
+impl Composite {
+    pub fn new_rgb_composite(vmin: Vec<f64>, vmax: Vec<f64>) -> Self {
+        Self {
+            vmin: Some(vmin),
+            vmax: Some(vmax),
+            cmap_f: None,
+            display: Some("RGBComposite".to_string()),
+        }
+    }
+
+    pub fn new_gradient(
+        vmin: f64,
+        vmax: f64,
+        cmap_f: &'static dyn Fn(f64, f64) -> GradientLinearRGBA,
+    ) -> Self {
+        let closure = move |min: Option<Vec<f64>>, max: Option<Vec<f64>>| {
+            cmap_f(min.unwrap()[0], max.unwrap()[0])
+        };
+        Self {
+            vmin: Some(vec![vmin]),
+            vmax: Some(vec![vmax]),
+            cmap_f: Some(Box::new(closure)),
+            display: Some("Gradient".to_string()),
+        }
+    }
+
+    pub fn new_custom_gradient(vmin: f64, vmax: f64, colours: Vec<(f64, f64, f64, f64)>) -> Self {
+        let closure = move |min: Option<Vec<f64>>, max: Option<Vec<f64>>| {
+            make_gradient(min.unwrap()[0], max.unwrap()[0], colours.clone())
+        };
+        Self {
+            vmin: Some(vec![vmin]),
+            vmax: Some(vec![vmax]),
+            cmap_f: Some(Box::new(closure)),
+            display: Some("Gradient".to_string()),
+        }
+    }
+
+    pub fn new_gradient_with_breaks(cols_and_breaks: Vec<(f64, (f64, f64, f64, f64))>) -> Self {
+        let closure = move |_: Option<Vec<f64>>, _: Option<Vec<f64>>| {
+            make_gradient_with_breaks(cols_and_breaks.clone())
+        };
+        Self {
+            vmin: None,
+            vmax: None,
+            cmap_f: Some(Box::new(closure)),
+            display: Some("GradientWithBreaks".to_string()),
+        }
+    }
+
+    pub fn get(&self, values: &[f64], no_data_values: Option<&[f64]>) -> [u8; 4] {
+        match &self.cmap_f {
+            Some(fun) => {
+                let col: Alpha<Rgb<Linear<Srgb>, f64>, f64> =
+                    fun(self.vmin.clone(), self.vmax.clone()).get(values[0]);
+                let (r, g, b, a) = col.into_components();
+                let a = if let Some(ndv) = no_data_values {
+                    assert!(
+                        ndv.len() == 1,
+                        "To use a {} style you need to provide 1 `no_data` value",
+                        self
+                    );
+                    if (values[0] - ndv[0]).abs() < f64::EPSILON {
+                        0u8
+                    } else {
+                        (a * 255.0) as u8
+                    }
+                } else {
+                    (a * 255.0) as u8
+                };
+                [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]
+            }
+            None => {
+                let norm: Vec<f64> = values
+                    .iter()
+                    .enumerate()
+                    .map(|(i, v)| {
+                        if v > &self.vmax.as_ref().unwrap()[i] {
+                            1.0
+                        } else if v < &self.vmin.as_ref().unwrap()[i] {
+                            0.0
+                        } else {
+                            (v - self.vmin.as_ref().unwrap()[i])
+                                / (self.vmax.as_ref().unwrap()[i] - self.vmin.as_ref().unwrap()[i])
+                        }
+                    })
+                    .collect();
+                let (r, g, b, a) = (norm[0], norm[1], norm[2], 1.0);
+                let a = if let Some(no_data_values) = no_data_values {
+                    assert!(
+                        no_data_values.len() == 3,
+                        "To use a {} style you need to provide 3 `no_data` values",
+                        self
+                    );
+                    if no_data_values
+                        .iter()
+                        .zip(values)
+                        .any(|(ndv, v)| (v - ndv).abs() < f64::EPSILON)
+                    {
+                        0u8
+                    } else {
+                        (a * 255.0) as u8
+                    }
+                } else {
+                    (a * 255.0) as u8
+                };
+                [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -91,4 +217,40 @@ mod tests {
 
     test_cmap!(test_viridis, viridis, VIRIDIS7);
     test_cmap!(test_inferno, inferno, INFERNO7);
+
+    #[test]
+    fn test_new_rgb_composite() {
+        let comp = Composite::new_rgb_composite(vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0]);
+        assert!(comp.cmap_f.is_none());
+        assert_eq!(comp.get(&[0.5, 0.5, 0.5], None), [127, 127, 127, 255])
+    }
+
+    #[test]
+    fn test_new_gradient() {
+        let comp = Composite::new_gradient(0.0, 1., &viridis);
+        assert!(comp.cmap_f.is_some());
+        assert_eq!(comp.get(&[0., 0., 0.], None), [68, 1, 84, 255])
+    }
+
+    #[test]
+    fn test_new_gradient_with_breaks() {
+        let comp = Composite::new_gradient_with_breaks(vec![
+            (0., (0., 0., 0., 1.)),
+            (0.75, (0.5, 0.5, 0.5, 1.)),
+            (1., (1., 1., 1., 1.)),
+        ]);
+        assert!(comp.cmap_f.is_some());
+        assert_eq!(comp.get(&[0.75], None), [127, 127, 127, 255])
+    }
+
+    #[test]
+    fn test_new_custom_gradient() {
+        let comp = Composite::new_custom_gradient(
+            0.,
+            1.,
+            vec![(0., 0., 0., 1.), (0.5, 0.5, 0.5, 1.), (1., 1., 1., 1.)],
+        );
+        assert!(comp.cmap_f.is_some());
+        assert_eq!(comp.get(&[0.5], None), [127, 127, 127, 255])
+    }
 }

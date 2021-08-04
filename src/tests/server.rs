@@ -1,21 +1,22 @@
+use crate::{
+    affine::GeoTransform,
+    png::empty_png,
+    server::{
+        endpoints::get_tile,
+        mapsettings::{MapSettings, Style},
+        state::State,
+    },
+    tests::test_helpers::create_config,
+    tiles::Window,
+};
 use std::io::Write;
-
-use crate::affine::GeoTransform;
-use crate::png::empty_png;
-use crate::server::{endpoints::get_tile, mapsettings::MapSettings, state::State};
-use crate::tests::test_helpers::create_config;
-use crate::tiles::Window;
-
 use tempfile::NamedTempFile;
-
-use tide::http::mime;
-use tide::http::StatusCode;
+use tide::http::{mime, StatusCode};
 use tide_testing::TideTestingExt;
 
 #[async_std::test]
 async fn test_init_state_succeeds() {
     let conf_path = create_config(true);
-
     let expected = MapSettings {
         extent: Some(Window::new(0, 0, 512, 512)),
         path: "src/tests/data/chile_optimised.tif".to_string(),
@@ -28,8 +29,8 @@ async fn test_init_state_succeeds() {
             -152.8740565703525,
             -4383204.95,
         ])),
-        no_data_value: Some(vec![0.0]),
-        style: None,
+        no_data_value: Some(vec![0.0, 0.0]),
+        style: Some(Style::default()),
     };
     let state = State::from_file(&conf_path).unwrap();
     assert_eq!(&expected, state.maps.get("chile_optimised").unwrap());

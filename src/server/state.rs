@@ -1,5 +1,8 @@
 use crate::{
-    affine::GeoTransform, errors::MapEngineError, server::mapsettings::MapSettings, tiles::Window,
+    affine::GeoTransform,
+    errors::MapEngineError,
+    server::mapsettings::{ColourDefinition, MapSettings, Style},
+    tiles::Window,
 };
 use gdal::Dataset;
 use std::collections::HashMap;
@@ -30,6 +33,80 @@ impl State {
         State::init_state(settings)
     }
 
+    fn validate_no_data_values(src: &Dataset, map: &mut MapSettings) -> Result<(), MapEngineError> {
+        if map.no_data_value.is_none() {
+            let no_data_values = (1..=src.raster_count())
+                .map(|i| {
+                    let band = src.rasterband(i).unwrap();
+                    band.no_data_value().unwrap_or(0.0)
+                })
+                .collect();
+            map.no_data_value = Some(no_data_values);
+        } else if map.no_data_value.as_ref().unwrap().len() != src.raster_count() as usize {
+            return Err(MapEngineError::Msg(format!(
+                "The raster has {} bands. Expected the same number of no_data values",
+                src.raster_count()
+            )));
+        };
+        Ok(())
+    }
+
+    fn validate_bands(map: &MapSettings) -> Result<(), MapEngineError> {
+        let map_name: String = map.name.clone();
+        match map.style.as_ref() {
+            Some(Style {
+                colours: Some(col_def),
+                bands: Some(bands),
+                ..
+            }) => match col_def {
+                ColourDefinition::RGB(_, _) => {
+                    if bands.len() != 3 {
+                        return Err(MapEngineError::Msg(format!(
+                            "To use a RGB style you need to provide 3 bands for map `{}`",
+                            map_name
+                        )));
+                    }
+                }
+                _ => {
+                    if bands.len() != 1 {
+                        return Err(MapEngineError::Msg(format!(
+                            "To use a Gradient style you need to provide 1 band for map `{}`",
+                            map_name
+                        )));
+                    }
+                }
+            },
+            Some(Style {
+                colours: Some(_),
+                bands: None,
+                ..
+            }) => {
+                return Err(MapEngineError::Msg(format!(
+                    "You need to provide selected bands for map `{}`",
+                    map_name
+                )))
+            }
+            _ => {}
+        };
+        Ok(())
+    }
+
+    fn fill_style(map: &mut MapSettings) -> Result<(), MapEngineError> {
+        let default_syle = Style::default();
+        let default_bands = default_syle.bands.clone().unwrap();
+        let default_vmin = default_syle.vmin.unwrap();
+        let default_vmax = default_syle.vmax.unwrap();
+        let mut style = map.style.clone().unwrap_or(default_syle);
+        let bands = style.bands.clone().unwrap_or(default_bands);
+        style.bands = Some(bands);
+        let vmin = style.vmin.unwrap_or(default_vmin);
+        let vmax = style.vmax.unwrap_or(default_vmax);
+        style.vmin = Some(vmin);
+        style.vmax = Some(vmax);
+        map.style = Some(style);
+        Ok(())
+    }
+
     fn init_state(settings: Vec<MapSettings>) -> Result<Self, MapEngineError> {
         let mut maps = HashMap::new();
         for mut map in settings.into_iter() {
@@ -45,15 +122,119 @@ impl State {
             let geo = GeoTransform::new(&geo).to_gdal();
             map.geotransform = Some(geo);
 
-            if map.no_data_value.is_none() {
-                let band = src.rasterband(1).unwrap();
-                let no_data_value = band.no_data_value().unwrap_or(0.0);
-                map.no_data_value = Some(vec![no_data_value]);
-            }
+            State::validate_no_data_values(&src, &mut map)?;
+            State::validate_bands(&map)?;
 
+            State::fill_style(&mut map)?;
             maps.insert(map.name.clone(), map);
         }
 
         Ok(State { maps })
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_validate_bands() {
+        let style = Style {
+            colours: Some(ColourDefinition::RGB([0., 0., 0.], [1., 1., 1.])),
+            bands: Some(vec![1]),
+            ..Default::default()
+        };
+        let mapsettings = MapSettings {
+            name: "test".to_string(),
+            style: Some(style),
+            ..Default::default()
+        };
+        let valid = State::validate_bands(&mapsettings);
+        assert!(valid.is_err());
+        if let Err(MapEngineError::Msg(msg)) = valid {
+            let expected =
+                "To use a RGB style you need to provide 3 bands for map `test`".to_string();
+            assert_eq!(msg, expected);
+        };
+
+        let style = Style {
+            colours: Some(ColourDefinition::Colours(vec![
+                (0., 0., 0., 1.),
+                (1., 1., 1., 1.),
+            ])),
+            bands: Some(vec![1, 2, 3]),
+            ..Default::default()
+        };
+        let mapsettings = MapSettings {
+            name: "test".to_string(),
+            style: Some(style),
+            ..Default::default()
+        };
+        let valid = State::validate_bands(&mapsettings);
+        assert!(valid.is_err());
+        if let Err(MapEngineError::Msg(msg)) = valid {
+            let expected =
+                "To use a Gradient style you need to provide 1 band for map `test`".to_string();
+            assert_eq!(msg, expected);
+        };
+
+        let style = Style {
+            colours: Some(ColourDefinition::RGB([0., 0., 0.], [1., 1., 1.])),
+            bands: None,
+            ..Default::default()
+        };
+        let mapsettings = MapSettings {
+            name: "test".to_string(),
+            style: Some(style),
+            ..Default::default()
+        };
+        let valid = State::validate_bands(&mapsettings);
+        assert!(valid.is_err());
+        if let Err(MapEngineError::Msg(msg)) = valid {
+            let expected = "You need to provide selected bands for map `test`".to_string();
+            assert_eq!(msg, expected);
+        };
+
+        let style = Style {
+            colours: Some(ColourDefinition::Colours(vec![
+                (0., 0., 0., 1.),
+                (1., 1., 1., 1.),
+            ])),
+            bands: Some(vec![1]),
+            ..Default::default()
+        };
+        let mapsettings = MapSettings {
+            name: "test".to_string(),
+            style: Some(style),
+            ..Default::default()
+        };
+        assert!(State::validate_bands(&mapsettings).is_ok());
+    }
+
+    #[test]
+    fn test_validate_no_data_values() {
+        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+
+        let mut mapsettings = MapSettings {
+            name: "test".to_string(),
+            no_data_value: Some(vec![0.0]),
+            ..Default::default()
+        };
+        let valid = State::validate_no_data_values(&src, &mut mapsettings);
+        assert!(valid.is_err());
+        if let Err(MapEngineError::Msg(msg)) = valid {
+            let expected =
+                "The raster has 2 bands. Expected the same number of no_data values".to_string();
+            assert_eq!(msg, expected);
+        };
+
+        let mut mapsettings = MapSettings {
+            name: "test".to_string(),
+            ..Default::default()
+        };
+        let valid = State::validate_no_data_values(&src, &mut mapsettings);
+        assert!(valid.is_ok());
+        assert_eq!(mapsettings.no_data_value.unwrap(), [0., 0.]);
     }
 }
