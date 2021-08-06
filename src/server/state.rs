@@ -1,7 +1,8 @@
 use crate::{
     affine::GeoTransform,
+    cmap::ColourDefinition,
     errors::MapEngineError,
-    server::mapsettings::{ColourDefinition, MapSettings, Style},
+    server::mapsettings::{MapSettings, Style},
     tiles::Window,
 };
 use gdal::Dataset;

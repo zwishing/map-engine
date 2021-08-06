@@ -1,15 +1,16 @@
 // cmaps from python
 // Eg: `matplotlib.cm.get_cmap('viridis', 7).colors`
 // Potentialy use this data: https://github.com/matplotlib/matplotlib/blob/c06e8709dde6504d396349c0c80ef019c88c3927/lib/matplotlib/_cm_listed.py
-use crate::server::mapsettings::ColourDefinition;
+use crate::server::mapsettings::Style;
 use ndarray::Array;
 use palette::encoding::Linear;
 use palette::encoding::Srgb;
 use palette::rgb::Rgb;
 use palette::Alpha;
 use palette::{Gradient, LinSrgba};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::convert::TryInto;
+use std::convert::{From, TryInto};
 
 /// A linear RGBA gradient
 pub type GradientLinearRGBA = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;
@@ -70,6 +71,15 @@ pub fn viridis(vmin: f64, vmax: f64) -> GradientLinearRGBA {
 /// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/inferno.png)
 pub fn inferno(vmin: f64, vmax: f64) -> GradientLinearRGBA {
     make_gradient(vmin, vmax, &INFERNO7)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ColourDefinition {
+    Discrete(Vec<(isize, RgbaComponents)>),
+    Colours(Vec<RgbaComponents>),
+    ColoursAndBreaks(Vec<(f64, RgbaComponents)>),
+    RGB([f64; 3], [f64; 3]),
 }
 
 pub struct Composite {
@@ -269,6 +279,40 @@ impl HandleGet for Composite {
     }
 }
 
+impl From<&Style> for Composite {
+    fn from(style: &Style) -> Composite {
+        let vmin = style.vmin.expect("vmin not availble in Style");
+        let vmax = style.vmax.expect("vmax not availble in Style");
+        match style {
+            Style {
+                name: Some(name), ..
+            } => match &name[..] {
+                "viridis" => Composite::new_gradient(vmin, vmax, &viridis),
+                "inferno" => Composite::new_gradient(vmin, vmax, &inferno),
+                _ => Composite::new_gradient(vmin, vmax, &viridis),
+            },
+            Style {
+                colours: Some(col_def),
+                ..
+            } => match col_def {
+                ColourDefinition::Colours(col_vec) => {
+                    Composite::new_custom_gradient(vmin, vmax, col_vec.clone())
+                }
+                ColourDefinition::ColoursAndBreaks(cols_and_breaks) => {
+                    Composite::new_gradient_with_breaks(cols_and_breaks.clone())
+                }
+                ColourDefinition::RGB(vmin, vmax) => {
+                    Composite::new_rgb_composite(vmin.to_vec(), vmax.to_vec())
+                }
+                ColourDefinition::Discrete(col_vec) => {
+                    Composite::new_discrete_palette(col_vec.clone())
+                }
+            },
+            _ => Composite::new_gradient(vmin, vmax, &viridis),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,50 +335,4 @@ mod tests {
 
     test_cmap!(test_viridis, viridis, VIRIDIS7);
     test_cmap!(test_inferno, inferno, INFERNO7);
-
-    #[test]
-    fn test_new_rgb_composite() {
-        let comp = Composite::new_rgb_composite(vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0]);
-        assert!(comp.cmap_f.is_none());
-        assert_eq!(comp.get(&[0.5, 0.5, 0.5], None), [127, 127, 127, 255])
-    }
-
-    #[test]
-    fn test_new_gradient() {
-        let comp = Composite::new_gradient(0.0, 1., &viridis);
-        assert!(comp.cmap_f.is_some());
-        assert_eq!(comp.get(&[0., 0., 0.], None), [68, 1, 84, 255])
-    }
-
-    #[test]
-    fn test_new_gradient_with_breaks() {
-        let comp = Composite::new_gradient_with_breaks(vec![
-            (0., (0., 0., 0., 1.)),
-            (0.75, (0.5, 0.5, 0.5, 1.)),
-            (1., (1., 1., 1., 1.)),
-        ]);
-        assert!(comp.cmap_f.is_some());
-        assert_eq!(comp.get(&[0.75], None), [127, 127, 127, 255])
-    }
-
-    #[test]
-    fn test_new_custom_gradient() {
-        let comp = Composite::new_custom_gradient(
-            0.,
-            1.,
-            vec![(0., 0., 0., 1.), (0.5, 0.5, 0.5, 1.), (1., 1., 1., 1.)],
-        );
-        assert!(comp.cmap_f.is_some());
-        assert_eq!(comp.get(&[0.5], None), [127, 127, 127, 255])
-    }
-
-    #[test]
-    fn test_new_discrete_palette() {
-        let comp =
-            Composite::new_discrete_palette(vec![(1, (0., 0., 0., 1.)), (2, (1., 1., 1., 1.))]);
-
-        assert_eq!(comp.get(&[1.0], None), [0, 0, 0, 255]);
-        assert_eq!(comp.get(&[2.0], None), [255, 255, 255, 255]);
-        assert_eq!(comp.get(&[3.0], None), [0, 0, 0, 0]);
-    }
 }
