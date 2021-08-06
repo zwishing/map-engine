@@ -123,6 +123,7 @@ fn make_gradient_from_map_settings(req_map: &MapSettings) -> Composite {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cmap::HandleGet;
 
     #[async_std::test]
     async fn test_make_gradient_from_map_settings_inferno() {
