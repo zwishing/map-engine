@@ -7,11 +7,13 @@ use palette::encoding::Srgb;
 use palette::rgb::Rgb;
 use palette::Alpha;
 use palette::{Gradient, LinSrgba};
+use std::collections::HashMap;
 
 /// A linear RGBA gradient
 pub type GradientLinearRGBA = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;
+pub type RgbaComponents = (f64, f64, f64, f64);
 
-const VIRIDIS7: [(f64, f64, f64, f64); 7] = [
+const VIRIDIS7: [RgbaComponents; 7] = [
     (0.267004, 0.004874, 0.329415, 1.),
     (0.267968, 0.223549, 0.512008, 1.),
     (0.190631, 0.407061, 0.556089, 1.),
@@ -21,7 +23,7 @@ const VIRIDIS7: [(f64, f64, f64, f64); 7] = [
     (0.993248, 0.906157, 0.143936, 1.),
 ];
 
-const INFERNO7: [(f64, f64, f64, f64); 7] = [
+const INFERNO7: [RgbaComponents; 7] = [
     (0.001462, 0.000466, 0.013866, 1.),
     (0.197297, 0.0384, 0.367535, 1.),
     (0.472328, 0.110547, 0.428334, 1.),
@@ -40,18 +42,17 @@ const INFERNO7: [(f64, f64, f64, f64); 7] = [
 /// * `vmin` - Lower limit (pixel value) of the gradient.
 /// * `vmax` - Upper limit (pixel value) of the gradient.
 /// * `rgba` - Sequence of rgba tuples.
-pub fn make_gradient(vmin: f64, vmax: f64, rgba: Vec<(f64, f64, f64, f64)>) -> GradientLinearRGBA {
+fn make_gradient(vmin: f64, vmax: f64, rgba: &[RgbaComponents]) -> GradientLinearRGBA {
     let nums = Array::linspace(vmin, vmax, rgba.len());
     let cols = nums
         .iter()
         .zip(rgba)
-        .map(|(v, comps)| (*v, LinSrgba::from_components(comps)))
+        .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
         .collect();
     Gradient::with_domain(cols)
 }
 
-#[allow(clippy::type_complexity)]
-pub fn make_gradient_with_breaks(nums: Vec<(f64, (f64, f64, f64, f64))>) -> GradientLinearRGBA {
+fn make_gradient_with_breaks(nums: &[(f64, RgbaComponents)]) -> GradientLinearRGBA {
     let cols = nums
         .iter()
         .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
@@ -61,19 +62,21 @@ pub fn make_gradient_with_breaks(nums: Vec<(f64, (f64, f64, f64, f64))>) -> Grad
 
 /// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/viridis.png)
 pub fn viridis(vmin: f64, vmax: f64) -> GradientLinearRGBA {
-    make_gradient(vmin, vmax, VIRIDIS7.to_vec())
+    make_gradient(vmin, vmax, &VIRIDIS7)
 }
 
 /// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/inferno.png)
 pub fn inferno(vmin: f64, vmax: f64) -> GradientLinearRGBA {
-    make_gradient(vmin, vmax, INFERNO7.to_vec())
+    make_gradient(vmin, vmax, &INFERNO7)
 }
 
+#[derive(Default)]
 pub struct Composite {
     vmin: Option<Vec<f64>>,
     vmax: Option<Vec<f64>>,
     #[allow(clippy::type_complexity)]
     cmap_f: Option<Box<dyn Fn(Option<Vec<f64>>, Option<Vec<f64>>) -> GradientLinearRGBA>>,
+    hashmap: Option<HashMap<isize, RgbaComponents>>,
     display: Option<String>,
 }
 
@@ -88,8 +91,8 @@ impl Composite {
         Self {
             vmin: Some(vmin),
             vmax: Some(vmax),
-            cmap_f: None,
             display: Some("RGBComposite".to_string()),
+            ..Default::default()
         }
     }
 
@@ -106,91 +109,129 @@ impl Composite {
             vmax: Some(vec![vmax]),
             cmap_f: Some(Box::new(closure)),
             display: Some("Gradient".to_string()),
+            ..Default::default()
         }
     }
 
-    pub fn new_custom_gradient(vmin: f64, vmax: f64, colours: Vec<(f64, f64, f64, f64)>) -> Self {
+    pub fn new_custom_gradient(vmin: f64, vmax: f64, colours: Vec<RgbaComponents>) -> Self {
         let closure = move |min: Option<Vec<f64>>, max: Option<Vec<f64>>| {
-            make_gradient(min.unwrap()[0], max.unwrap()[0], colours.clone())
+            make_gradient(min.unwrap()[0], max.unwrap()[0], &colours)
         };
         Self {
             vmin: Some(vec![vmin]),
             vmax: Some(vec![vmax]),
             cmap_f: Some(Box::new(closure)),
             display: Some("Gradient".to_string()),
+            ..Default::default()
         }
     }
 
-    pub fn new_gradient_with_breaks(cols_and_breaks: Vec<(f64, (f64, f64, f64, f64))>) -> Self {
+    pub fn new_gradient_with_breaks(cols_and_breaks: Vec<(f64, RgbaComponents)>) -> Self {
         let closure = move |_: Option<Vec<f64>>, _: Option<Vec<f64>>| {
-            make_gradient_with_breaks(cols_and_breaks.clone())
+            make_gradient_with_breaks(&cols_and_breaks)
         };
         Self {
-            vmin: None,
-            vmax: None,
             cmap_f: Some(Box::new(closure)),
             display: Some("GradientWithBreaks".to_string()),
+            ..Default::default()
         }
+    }
+
+    pub fn new_discrete_palette(cols_and_breaks: Vec<(isize, RgbaComponents)>) -> Self {
+        let hashmap = cols_and_breaks.into_iter().collect();
+
+        Self {
+            display: Some("DiscretePalette".to_string()),
+            hashmap: Some(hashmap),
+            ..Default::default()
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn gradient_handle(
+        &self,
+        fun: &Box<dyn Fn(Option<Vec<f64>>, Option<Vec<f64>>) -> GradientLinearRGBA>,
+        values: &[f64],
+        no_data_values: Option<&[f64]>,
+    ) -> [u8; 4] {
+        let col: Alpha<Rgb<Linear<Srgb>, f64>, f64> =
+            fun(self.vmin.clone(), self.vmax.clone()).get(values[0]);
+        let (r, g, b, a) = col.into_components();
+        let a = if let Some(ndv) = no_data_values {
+            assert!(
+                ndv.len() == 1,
+                "To use a {} style you need to provide 1 `no_data` value",
+                self
+            );
+            if (values[0] - ndv[0]).abs() < f64::EPSILON {
+                0u8
+            } else {
+                (a * 255.0) as u8
+            }
+        } else {
+            (a * 255.0) as u8
+        };
+        [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]
+    }
+
+    fn custom_handle(&self, values: &[f64], no_data_values: Option<&[f64]>) -> [u8; 4] {
+        let norm: Vec<f64> = values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                if v > &self.vmax.as_ref().unwrap()[i] {
+                    1.0
+                } else if v < &self.vmin.as_ref().unwrap()[i] {
+                    0.0
+                } else {
+                    (v - self.vmin.as_ref().unwrap()[i])
+                        / (self.vmax.as_ref().unwrap()[i] - self.vmin.as_ref().unwrap()[i])
+                }
+            })
+            .collect();
+        let (r, g, b, a) = (norm[0], norm[1], norm[2], 1.0);
+        let a = if let Some(no_data_values) = no_data_values {
+            assert!(
+                no_data_values.len() == 3,
+                "To use a {} style you need to provide 3 `no_data` values",
+                self
+            );
+            if no_data_values
+                .iter()
+                .zip(values)
+                .any(|(ndv, v)| (v - ndv).abs() < f64::EPSILON)
+            {
+                0u8
+            } else {
+                (a * 255.0) as u8
+            }
+        } else {
+            (a * 255.0) as u8
+        };
+        [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]
+    }
+
+    fn hashmap_handle(&self, values: &[f64]) -> [u8; 4] {
+        let val = values[0];
+        let hash = self.hashmap.as_ref().unwrap();
+        let (r, g, b, a) = hash
+            .get(&(val.trunc() as isize))
+            .unwrap_or(&(0.0, 0.0, 0.0, 0.0));
+        [
+            (r * 255.0) as u8,
+            (g * 255.0) as u8,
+            (b * 255.0) as u8,
+            (a * 255.0) as u8,
+        ]
     }
 
     pub fn get(&self, values: &[f64], no_data_values: Option<&[f64]>) -> [u8; 4] {
         match &self.cmap_f {
-            Some(fun) => {
-                let col: Alpha<Rgb<Linear<Srgb>, f64>, f64> =
-                    fun(self.vmin.clone(), self.vmax.clone()).get(values[0]);
-                let (r, g, b, a) = col.into_components();
-                let a = if let Some(ndv) = no_data_values {
-                    assert!(
-                        ndv.len() == 1,
-                        "To use a {} style you need to provide 1 `no_data` value",
-                        self
-                    );
-                    if (values[0] - ndv[0]).abs() < f64::EPSILON {
-                        0u8
-                    } else {
-                        (a * 255.0) as u8
-                    }
-                } else {
-                    (a * 255.0) as u8
-                };
-                [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]
-            }
-            None => {
-                let norm: Vec<f64> = values
-                    .iter()
-                    .enumerate()
-                    .map(|(i, v)| {
-                        if v > &self.vmax.as_ref().unwrap()[i] {
-                            1.0
-                        } else if v < &self.vmin.as_ref().unwrap()[i] {
-                            0.0
-                        } else {
-                            (v - self.vmin.as_ref().unwrap()[i])
-                                / (self.vmax.as_ref().unwrap()[i] - self.vmin.as_ref().unwrap()[i])
-                        }
-                    })
-                    .collect();
-                let (r, g, b, a) = (norm[0], norm[1], norm[2], 1.0);
-                let a = if let Some(no_data_values) = no_data_values {
-                    assert!(
-                        no_data_values.len() == 3,
-                        "To use a {} style you need to provide 3 `no_data` values",
-                        self
-                    );
-                    if no_data_values
-                        .iter()
-                        .zip(values)
-                        .any(|(ndv, v)| (v - ndv).abs() < f64::EPSILON)
-                    {
-                        0u8
-                    } else {
-                        (a * 255.0) as u8
-                    }
-                } else {
-                    (a * 255.0) as u8
-                };
-                [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]
-            }
+            Some(fun) => self.gradient_handle(fun, values, no_data_values),
+            None => match self.hashmap {
+                Some(_) => self.hashmap_handle(values),
+                None => self.custom_handle(values, no_data_values),
+            },
         }
     }
 }
@@ -206,7 +247,7 @@ mod tests {
                 let len = $colours.len();
                 let grad = $fn(0.0, (len - 1) as f64);
                 let expected = $colours;
-                let from_grad: Vec<(f64, f64, f64, f64)> = (0..len)
+                let from_grad: Vec<RgbaComponents> = (0..len)
                     .into_iter()
                     .map(|i| grad.get(i as f64).into_components())
                     .collect();
@@ -252,5 +293,15 @@ mod tests {
         );
         assert!(comp.cmap_f.is_some());
         assert_eq!(comp.get(&[0.5], None), [127, 127, 127, 255])
+    }
+
+    #[test]
+    fn test_new_discrete_palette() {
+        let comp =
+            Composite::new_discrete_palette(vec![(1, (0., 0., 0., 1.)), (2, (1., 1., 1., 1.))]);
+
+        assert_eq!(comp.get(&[1.0], None), [0, 0, 0, 255]);
+        assert_eq!(comp.get(&[2.0], None), [255, 255, 255, 255]);
+        assert_eq!(comp.get(&[3.0], None), [0, 0, 0, 0]);
     }
 }

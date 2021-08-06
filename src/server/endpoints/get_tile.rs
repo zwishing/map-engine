@@ -114,6 +114,7 @@ fn make_gradient_from_map_settings(req_map: &MapSettings) -> Composite {
             ColourDefinition::RGB(vmin, vmax) => {
                 Composite::new_rgb_composite(vmin.to_vec(), vmax.to_vec())
             }
+            ColourDefinition::Discrete(col_vec) => Composite::new_discrete_palette(col_vec.clone()),
         },
         _ => Composite::new_gradient(vmin, vmax, &cmap::viridis),
     }
