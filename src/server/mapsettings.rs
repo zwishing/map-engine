@@ -17,6 +17,8 @@ pub struct MapSettings {
     pub no_data_value: Option<Vec<f64>>,
     /// Style definition
     pub style: Option<Style>,
+    /// GDAL driver used to open the file
+    pub driver_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
