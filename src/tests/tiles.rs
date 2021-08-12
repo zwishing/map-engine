@@ -252,3 +252,17 @@ async fn test_tile_are_different() {
     .unwrap();
     assert_eq!(arr.slice(s![0, 253..256, 253..256]), expected);
 }
+
+#[async_std::test]
+async fn test_read_mbtiles() {
+    let path = Path::new("src/tests/data/chile_optimised.mbtiles");
+    let tile = Tile::new(304, 624, 10);
+    let arr: Array3<f64> = read_tile(&path, &tile, Some(&[1, 2, 3]), None).unwrap();
+    let expected = Array::from_iter([
+        71.0, 71.0, 71.0, 70.0, 71.0, 71.0, 71.0, 70.0, 70.0, 46.0, 44.0, 44.0, 48.0, 47.0, 47.0,
+        47.0, 48.0, 48.0, 124.0, 123.0, 123.0, 126.0, 125.0, 125.0, 125.0, 126.0, 126.0,
+    ])
+    .into_shape((3, 3, 3))
+    .unwrap();
+    assert_eq!(arr.slice(s![.., 253..256, 253..256]), expected);
+}

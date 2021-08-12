@@ -16,7 +16,7 @@ use tide_testing::TideTestingExt;
 
 #[async_std::test]
 async fn test_init_state_succeeds() {
-    let conf_path = create_config(true);
+    let conf_path = create_config(None, true);
     let expected = MapSettings {
         extent: Some(Window::new(0, 0, 512, 512)),
         path: "src/tests/data/chile_optimised.tif".to_string(),
@@ -31,6 +31,7 @@ async fn test_init_state_succeeds() {
         ])),
         no_data_value: Some(vec![0.0, 0.0]),
         style: Some(Style::default()),
+        driver_name: Some("GTiff".to_string()),
     };
     let state = State::from_file(&conf_path).unwrap();
     assert_eq!(&expected, state.maps.get("chile_optimised").unwrap());
@@ -47,7 +48,7 @@ async fn test_init_state_fails() {
 
 #[async_std::test]
 async fn test_get_tile() {
-    let conf_path = create_config(false);
+    let conf_path = create_config(None, false);
     let state = State::from_file(&conf_path).unwrap();
     let mut app = tide::with_state(state);
 
@@ -80,6 +81,41 @@ async fn test_get_tile() {
     assert_eq!(response.status(), StatusCode::Ok);
     assert_eq!(response.content_type(), Some(mime::PNG));
     let png_data = response.body_bytes().await.unwrap();
+    assert_ne!(png_data, empty);
+
+    std::fs::remove_file(conf_path).unwrap();
+}
+
+#[async_std::test]
+async fn test_get_mbtile() {
+    let content = br#"
+[
+  {
+    "name": "mbtile",
+    "path": "src/tests/data/chile_optimised.mbtiles"
+  }
+]
+"#;
+    let conf_path = create_config(Some(content), false);
+    let state = State::from_file(&conf_path).unwrap();
+    let mut app = tide::with_state(state);
+
+    app.at("/:map_name/:z/:x/:y").get(get_tile);
+
+    // Not intersecting tile
+    let mut response = app.get("/mbtile/11/607/124").await.unwrap();
+    assert_eq!(response.status(), StatusCode::Ok);
+    assert_eq!(response.content_type(), Some(mime::PNG));
+    let png_data = response.body_bytes().await.unwrap();
+    let empty = empty_png().unwrap();
+    assert_eq!(png_data, empty);
+
+    // Ok
+    let mut response = app.get("/mbtile/10/304/624.png").await.unwrap();
+    assert_eq!(response.status(), StatusCode::Ok);
+    assert_eq!(response.content_type(), Some(mime::PNG));
+    let png_data = response.body_bytes().await.unwrap();
+    let empty = empty_png().unwrap();
     assert_ne!(png_data, empty);
 
     std::fs::remove_file(conf_path).unwrap();

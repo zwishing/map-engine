@@ -1,11 +1,9 @@
-use std::collections::HashMap;
-use std::convert::TryInto;
-
 use std::num::ParseIntError;
 
 // cmaps from python
 // Eg: `matplotlib.cm.get_cmap('viridis', 7).colors`
 // Potentialy use this data: https://github.com/matplotlib/matplotlib/blob/c06e8709dde6504d396349c0c80ef019c88c3927/lib/matplotlib/_cm_listed.py
+use crate::server::mapsettings::Style;
 use ndarray::Array;
 use palette::encoding::Linear;
 use palette::encoding::Srgb;
@@ -13,8 +11,8 @@ use palette::rgb::Rgb;
 use palette::Alpha;
 use palette::{Gradient, LinSrgba};
 use serde::{Deserialize, Serialize};
-
-use crate::server::mapsettings::Style;
+use std::collections::HashMap;
+use std::convert::{From, TryInto};
 
 /// A linear RGBA gradient
 pub type GradientLinearRGBA = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;

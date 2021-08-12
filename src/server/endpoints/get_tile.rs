@@ -1,9 +1,9 @@
 use crate::{
     png::{style_tile, write_rgba8, EMPTY_PNG},
     server::{state::State, SUPPORTED_FORMATS},
-    tiles::{intersection, read_tile, tile2win, Tile},
+    tiles::{intersection, read_tile, tile2win, Tile, TILE_SIZE},
 };
-use ndarray::Array3;
+use ndarray::{Array, Array3};
 use std::convert::Into;
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -43,7 +43,6 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
     }
 
     info!("Processing {:?} ({:?}) for {:?}", tile, ext, map_name);
-    let path = Path::new(&req_map.path);
 
     let style_gradient = req_map
         .style
@@ -68,11 +67,28 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
         .map(|v| no_data_value[*v as usize - 1])
         .collect();
 
-    // TODO: Deal with error
-    let arr: Array3<f64> = read_tile(path, &tile, Some(bands), None).unwrap();
+    let path = Path::new(&req_map.path);
 
-    // TODO: Move no_data_values to style?
-    let styled = style_tile(&arr, style_gradient, style_no_data_value);
+    let styled = if let Some(driver_name) = req_map.driver_name.as_ref() {
+        #[allow(clippy::single_match)]
+        match driver_name.as_ref() {
+            "MBTiles" => {
+                let mut arr: Array3<u8> = read_tile(path, &tile, None, None).unwrap();
+                arr.swap_axes(0, 1);
+                arr.swap_axes(1, 2);
+                arr
+            }
+            _ => {
+                // TODO: Deal with error
+                let arr: Array3<f64> = read_tile(path, &tile, Some(bands), None).unwrap();
+                // TODO: Move no_data_values to style?
+                style_tile(&arr, style_gradient, style_no_data_value)
+            }
+        }
+    } else {
+        error!("Map {} has an unknown driver", req_map.path);
+        Array::<u8, _>::zeros((4, TILE_SIZE, TILE_SIZE))
+    };
 
     let mut buffer = Vec::<u8>::new();
     let mut w: BufWriter<&mut Vec<u8>> = BufWriter::new(buffer.as_mut());

@@ -118,6 +118,7 @@ impl State {
                 let raster_win = Window::new(0, 0, raster_w, raster_h);
                 map.extent = Some(raster_win);
             };
+            map.driver_name = Some(src.driver().short_name());
 
             let geo = src.geo_transform().unwrap();
             let geo = GeoTransform::new(&geo).to_gdal();
