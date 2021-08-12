@@ -1,7 +1,11 @@
+use std::collections::HashMap;
+use std::convert::TryInto;
+
+use std::num::ParseIntError;
+
 // cmaps from python
 // Eg: `matplotlib.cm.get_cmap('viridis', 7).colors`
 // Potentialy use this data: https://github.com/matplotlib/matplotlib/blob/c06e8709dde6504d396349c0c80ef019c88c3927/lib/matplotlib/_cm_listed.py
-use crate::server::mapsettings::Style;
 use ndarray::Array;
 use palette::encoding::Linear;
 use palette::encoding::Srgb;
@@ -9,31 +13,74 @@ use palette::rgb::Rgb;
 use palette::Alpha;
 use palette::{Gradient, LinSrgba};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::convert::{From, TryInto};
+
+use crate::server::mapsettings::Style;
 
 /// A linear RGBA gradient
 pub type GradientLinearRGBA = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;
-pub type RgbaComponents = (f64, f64, f64, f64);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RgbaComponents {
+    AsTuple(f64, f64, f64, f64),
+    AsHexString(String),
+}
+
+impl RgbaComponents {
+    pub fn as_rgba_tuple(&self) -> Result<(f64, f64, f64, f64), ParseIntError> {
+        match self {
+            RgbaComponents::AsHexString(s) => RgbaComponents::from_str(s)?.as_rgba_tuple(),
+            RgbaComponents::AsTuple(r, g, b, a) => Ok((*r, *g, *b, *a)),
+        }
+    }
+
+    pub fn from_str(s: &str) -> Result<Self, ParseIntError> {
+        let mut chars = s.chars();
+        chars.next();
+        let decoded = RgbaComponents::decode_hex(chars.as_str())?;
+
+        if decoded.len() != 4 {
+            panic!("plop");
+        }
+
+        Ok(RgbaComponents::AsTuple(
+            (decoded[0] as f64) / 255.0,
+            (decoded[1] as f64) / 255.0,
+            (decoded[2] as f64) / 255.0,
+            (decoded[3] as f64) / 255.0,
+        ))
+    }
+
+    pub fn from_components(r: f64, g: f64, b: f64, a: f64) -> Self {
+        RgbaComponents::AsTuple(r, g, b, a)
+    }
+
+    pub fn decode_hex(s: &str) -> Result<Vec<u8>, ParseIntError> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16))
+            .collect()
+    }
+}
 
 const VIRIDIS7: [RgbaComponents; 7] = [
-    (0.267004, 0.004874, 0.329415, 1.),
-    (0.267968, 0.223549, 0.512008, 1.),
-    (0.190631, 0.407061, 0.556089, 1.),
-    (0.127568, 0.566949, 0.550556, 1.),
-    (0.20803, 0.718701, 0.472873, 1.),
-    (0.565498, 0.84243, 0.262877, 1.),
-    (0.993248, 0.906157, 0.143936, 1.),
+    RgbaComponents::AsTuple(0.267004, 0.004874, 0.329415, 1.),
+    RgbaComponents::AsTuple(0.267968, 0.223549, 0.512008, 1.),
+    RgbaComponents::AsTuple(0.190631, 0.407061, 0.556089, 1.),
+    RgbaComponents::AsTuple(0.127568, 0.566949, 0.550556, 1.),
+    RgbaComponents::AsTuple(0.20803, 0.718701, 0.472873, 1.),
+    RgbaComponents::AsTuple(0.565498, 0.84243, 0.262877, 1.),
+    RgbaComponents::AsTuple(0.993248, 0.906157, 0.143936, 1.),
 ];
 
 const INFERNO7: [RgbaComponents; 7] = [
-    (0.001462, 0.000466, 0.013866, 1.),
-    (0.197297, 0.0384, 0.367535, 1.),
-    (0.472328, 0.110547, 0.428334, 1.),
-    (0.735683, 0.215906, 0.330245, 1.),
-    (0.929644, 0.411479, 0.145367, 1.),
-    (0.986175, 0.713153, 0.103863, 1.),
-    (0.988362, 0.998364, 0.644924, 1.),
+    RgbaComponents::AsTuple(0.001462, 0.000466, 0.013866, 1.),
+    RgbaComponents::AsTuple(0.197297, 0.0384, 0.367535, 1.),
+    RgbaComponents::AsTuple(0.472328, 0.110547, 0.428334, 1.),
+    RgbaComponents::AsTuple(0.735683, 0.215906, 0.330245, 1.),
+    RgbaComponents::AsTuple(0.929644, 0.411479, 0.145367, 1.),
+    RgbaComponents::AsTuple(0.986175, 0.713153, 0.103863, 1.),
+    RgbaComponents::AsTuple(0.988362, 0.998364, 0.644924, 1.),
 ];
 
 /// Create a colour gradient.
@@ -50,7 +97,10 @@ fn make_gradient(vmin: f64, vmax: f64, rgba: &[RgbaComponents]) -> GradientLinea
     let cols = nums
         .iter()
         .zip(rgba)
-        .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
+        .map(|(v, comps)| {
+            let (r, g, b, a) = comps.as_rgba_tuple().unwrap();
+            (*v, LinSrgba::new(r, g, b, a))
+        })
         .collect();
     Gradient::with_domain(cols)
 }
@@ -58,7 +108,10 @@ fn make_gradient(vmin: f64, vmax: f64, rgba: &[RgbaComponents]) -> GradientLinea
 fn make_gradient_with_breaks(nums: &[(f64, RgbaComponents)]) -> GradientLinearRGBA {
     let cols = nums
         .iter()
-        .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
+        .map(|(v, comps)| {
+            let (r, g, b, a) = comps.as_rgba_tuple().unwrap();
+            (*v, LinSrgba::new(r, g, b, a))
+        })
         .collect();
     Gradient::with_domain(cols)
 }
@@ -102,8 +155,8 @@ impl Default for Composite {
             hashmap: None,
             display: Some("Gradient".to_string()),
             colour_definition: ColourDefinition::Colours(vec![
-                (0.0, 0.0, 0.0, 0.0),
-                (1.0, 1.0, 1.0, 1.0),
+                RgbaComponents::AsTuple(0.0, 0.0, 0.0, 0.0),
+                RgbaComponents::AsTuple(1.0, 1.0, 1.0, 1.0),
             ]),
         }
     }
@@ -252,15 +305,19 @@ fn custom_handle(comp: &Composite, values: &[f64], no_data_values: Option<&[f64]
 fn hashmap_handle(comp: &Composite, values: &[f64]) -> [u8; 4] {
     let val = values[0];
     let hash = comp.hashmap.as_ref().unwrap();
-    let (r, g, b, a) = hash
-        .get(&(val.trunc() as isize))
-        .unwrap_or(&(0.0, 0.0, 0.0, 0.0));
-    [
-        (r * 255.0) as u8,
-        (g * 255.0) as u8,
-        (b * 255.0) as u8,
-        (a * 255.0) as u8,
-    ]
+    match hash.get(&(val.trunc() as isize)) {
+        Some(t) => match t {
+            RgbaComponents::AsTuple(r, g, b, a) => [
+                (r * 255.0) as u8,
+                (g * 255.0) as u8,
+                (b * 255.0) as u8,
+                (a * 255.0) as u8,
+            ],
+            // TODO: do actual conversion!
+            RgbaComponents::AsHexString(_) => [0, 0, 0, 1],
+        },
+        None => [0, 0, 0, 0],
+    }
 }
 
 pub trait HandleGet {
@@ -326,7 +383,10 @@ mod tests {
                 let expected = $colours;
                 let from_grad: Vec<RgbaComponents> = (0..len)
                     .into_iter()
-                    .map(|i| grad.get(i as f64).into_components())
+                    .map(|i| {
+                        let (r, g, b, a) = grad.get(i as f64).into_components();
+                        RgbaComponents::AsTuple(r, g, b, a)
+                    })
                     .collect();
                 assert_eq!(from_grad, expected)
             }

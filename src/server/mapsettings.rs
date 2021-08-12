@@ -1,4 +1,8 @@
-use crate::{affine::GeoTransform, cmap::ColourDefinition, tiles::Window};
+use crate::{
+    affine::GeoTransform,
+    cmap::{ColourDefinition, RgbaComponents},
+    tiles::Window,
+};
 use serde::{Deserialize, Serialize};
 
 /// Configurable setting for individual maps.
@@ -37,8 +41,8 @@ impl Default for Style {
         Self {
             name: None,
             colours: Some(ColourDefinition::Colours(vec![
-                (0., 0., 0., 1.),
-                (1., 1., 1., 1.),
+                RgbaComponents::AsTuple(0., 0., 0., 1.),
+                RgbaComponents::AsTuple(1., 1., 1., 1.),
             ])),
             vmin: Some(0.),
             vmax: Some(1.),
