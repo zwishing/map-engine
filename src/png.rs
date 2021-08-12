@@ -1,6 +1,6 @@
 use lazy_static::lazy_static;
 
-use crate::cmap::viridis;
+use crate::cmap::{viridis, HandleGet};
 use gdal::raster::GdalType;
 use ndarray::{Array, Array3, Axis};
 use num_traits::Num;

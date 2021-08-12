@@ -1,4 +1,4 @@
-use crate::{affine::GeoTransform, tiles::Window};
+use crate::{affine::GeoTransform, cmap::ColourDefinition, tiles::Window};
 use serde::{Deserialize, Serialize};
 
 /// Configurable setting for individual maps.
@@ -47,12 +47,4 @@ impl Default for Style {
             bands: Some(vec![1]),
         }
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ColourDefinition {
-    Colours(Vec<(f64, f64, f64, f64)>),
-    ColoursAndBreaks(Vec<(f64, (f64, f64, f64, f64))>),
-    RGB([f64; 3], [f64; 3]),
 }
