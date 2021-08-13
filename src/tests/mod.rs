@@ -1,7 +1,8 @@
 mod affine;
 mod cmap;
 mod mercator;
-mod png;
+mod raster;
 mod server;
 mod test_helpers;
 mod tiles;
+mod windows;

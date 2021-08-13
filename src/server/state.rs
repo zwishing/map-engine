@@ -3,7 +3,7 @@ use crate::{
     cmap::ColourDefinition,
     errors::MapEngineError,
     server::mapsettings::{MapSettings, Style},
-    tiles::Window,
+    windows::Window,
 };
 use gdal::Dataset;
 use std::collections::HashMap;
@@ -132,6 +132,21 @@ impl State {
         }
 
         Ok(State { maps })
+    }
+
+    pub fn get_map(&self, map_name: &str) -> Result<MapSettings, MapEngineError> {
+        if self.maps.contains_key(map_name) {
+            Ok(self
+                .maps
+                .get(map_name)
+                .expect("State does not contain the map")
+                .clone())
+        } else {
+            return Err(MapEngineError::Msg(format!(
+                "The map {:?} does not exist",
+                map_name
+            )));
+        }
     }
 }
 

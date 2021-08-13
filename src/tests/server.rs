@@ -7,7 +7,7 @@ use crate::{
         state::State,
     },
     tests::test_helpers::create_config,
-    tiles::Window,
+    windows::Window,
 };
 use std::io::Write;
 use tempfile::NamedTempFile;

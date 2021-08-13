@@ -10,7 +10,7 @@ pub enum MapEngineError {
     TileError(String),
     #[error("AffineError: {0}")]
     AffineError(String),
-    #[error("Error {0}")]
+    #[error("{0}")]
     Msg(String),
     #[error(transparent)]
     StdError(#[from] std::io::Error),

@@ -1,4 +1,4 @@
-use crate::{affine::GeoTransform, cmap::ColourDefinition, tiles::Window};
+use crate::{affine::GeoTransform, cmap::ColourDefinition, cmap::Composite, windows::Window};
 use serde::{Deserialize, Serialize};
 
 /// Configurable setting for individual maps.
@@ -46,5 +46,29 @@ impl Default for Style {
             vmax: Some(1.),
             bands: Some(vec![1]),
         }
+    }
+}
+
+impl MapSettings {
+    pub fn get_bands(&self) -> &Vec<isize> {
+        self.style
+            .as_ref()
+            .expect("Style not availble in MapSettings")
+            .bands
+            .as_ref()
+            .expect("Bands not availble in Style")
+    }
+
+    pub fn get_no_data_values(&self) -> &Vec<f64> {
+        self.no_data_value
+            .as_ref()
+            .expect("no_data_values not availble in MapSettings")
+    }
+
+    pub fn to_composite(&self) -> Composite {
+        self.style
+            .as_ref()
+            .expect("Style not availble in MapSettings")
+            .into()
     }
 }
