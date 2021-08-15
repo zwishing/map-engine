@@ -152,6 +152,8 @@ impl State {
 
 #[cfg(test)]
 mod test {
+    use crate::rgba_components::RgbaComponents;
+
     use super::*;
 
     #[test]
@@ -176,8 +178,8 @@ mod test {
 
         let style = Style {
             colours: Some(ColourDefinition::Colours(vec![
-                (0., 0., 0., 1.),
-                (1., 1., 1., 1.),
+                RgbaComponents(0., 0., 0., 1.),
+                RgbaComponents(1., 1., 1., 1.),
             ])),
             bands: Some(vec![1, 2, 3]),
             ..Default::default()
@@ -214,8 +216,8 @@ mod test {
 
         let style = Style {
             colours: Some(ColourDefinition::Colours(vec![
-                (0., 0., 0., 1.),
-                (1., 1., 1., 1.),
+                RgbaComponents(0., 0., 0., 1.),
+                RgbaComponents(1., 1., 1., 1.),
             ])),
             bands: Some(vec![1]),
             ..Default::default()

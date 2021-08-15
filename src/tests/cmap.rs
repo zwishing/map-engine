@@ -1,4 +1,5 @@
 use crate::cmap::{viridis, ColourDefinition, Composite, HandleGet};
+use crate::rgba_components::RgbaComponents;
 use crate::server::mapsettings::{MapSettings, Style};
 
 #[test]
@@ -16,9 +17,9 @@ fn test_new_gradient() {
 #[test]
 fn test_new_gradient_with_breaks() {
     let comp = Composite::new_gradient_with_breaks(vec![
-        (0., (0., 0., 0., 1.)),
-        (0.75, (0.5, 0.5, 0.5, 1.)),
-        (1., (1., 1., 1., 1.)),
+        (0., RgbaComponents(0., 0., 0., 1.)),
+        (0.75, RgbaComponents(0.5, 0.5, 0.5, 1.)),
+        (1., RgbaComponents(1., 1., 1., 1.)),
     ]);
     assert_eq!(comp.get(&[0.75], None), [127, 127, 127, 255])
 }
@@ -28,14 +29,21 @@ fn test_new_custom_gradient() {
     let comp = Composite::new_custom_gradient(
         0.,
         1.,
-        vec![(0., 0., 0., 1.), (0.5, 0.5, 0.5, 1.), (1., 1., 1., 1.)],
+        vec![
+            RgbaComponents(0., 0., 0., 1.),
+            RgbaComponents(0.5, 0.5, 0.5, 1.),
+            RgbaComponents(1., 1., 1., 1.),
+        ],
     );
     assert_eq!(comp.get(&[0.5], None), [127, 127, 127, 255])
 }
 
 #[test]
 fn test_new_discrete_palette() {
-    let comp = Composite::new_discrete_palette(vec![(1, (0., 0., 0., 1.)), (2, (1., 1., 1., 1.))]);
+    let comp = Composite::new_discrete_palette(vec![
+        (1, RgbaComponents(0., 0., 0., 1.)),
+        (2, RgbaComponents(1., 1., 1., 1.)),
+    ]);
 
     assert_eq!(comp.get(&[1.0], None), [0, 0, 0, 255]);
     assert_eq!(comp.get(&[2.0], None), [255, 255, 255, 255]);
@@ -137,8 +145,8 @@ async fn test_make_gradient_from_map_settings_colours() {
         vmin: Some(0.0),
         vmax: Some(100.0),
         colours: Some(ColourDefinition::Colours(vec![
-            (0.0, 0.0, 0.0, 1.0),
-            (1.0, 1.0, 1.0, 1.0),
+            RgbaComponents(0.0, 0.0, 0.0, 1.0),
+            RgbaComponents(1.0, 1.0, 1.0, 1.0),
         ])),
         ..Default::default()
     };
@@ -160,8 +168,8 @@ async fn test_make_gradient_from_map_settings_colours() {
 async fn test_make_gradient_from_map_settings_colours_and_breaks() {
     let mut style = Style {
         colours: Some(ColourDefinition::Colours(vec![
-            (0.0, 0.0, 0.0, 1.0),
-            (1.0, 1.0, 1.0, 1.0),
+            RgbaComponents(0.0, 0.0, 0.0, 1.0),
+            RgbaComponents(1.0, 1.0, 1.0, 1.0),
         ])),
         ..Default::default()
     };
@@ -178,9 +186,9 @@ async fn test_make_gradient_from_map_settings_colours_and_breaks() {
     assert_eq!(gradient.get(&[0.5], None), [127, 127, 127, 255]);
 
     let colours = ColourDefinition::ColoursAndBreaks(vec![
-        (0.0, (0.0, 0.0, 0.0, 1.0)),
-        (0.25, (0.5, 0.5, 0.5, 1.0)),
-        (1.0, (1.0, 1.0, 1.0, 1.0)),
+        (0.0, RgbaComponents(0.0, 0.0, 0.0, 1.0)),
+        (0.25, RgbaComponents(0.5, 0.5, 0.5, 1.0)),
+        (1.0, RgbaComponents(1.0, 1.0, 1.0, 1.0)),
     ]);
     style.colours = Some(colours);
     settings.style = Some(style);
@@ -222,8 +230,8 @@ async fn test_style_hierarchy() {
     let style = Style {
         name: Some("viridis".to_string()),
         colours: Some(ColourDefinition::Colours(vec![
-            (0.0, 0.0, 0.0, 1.0),
-            (1.0, 1.0, 1.0, 1.0),
+            RgbaComponents(0.0, 0.0, 0.0, 1.0),
+            RgbaComponents(1.0, 1.0, 1.0, 1.0),
         ])),
         ..Default::default()
     };

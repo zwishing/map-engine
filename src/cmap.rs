@@ -12,28 +12,29 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::convert::{From, TryInto};
 
+use crate::rgba_components::RgbaComponents;
+
 /// A linear RGBA gradient
 pub type GradientLinearRGBA = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;
-pub type RgbaComponents = (f64, f64, f64, f64);
 
 const VIRIDIS7: [RgbaComponents; 7] = [
-    (0.267004, 0.004874, 0.329415, 1.),
-    (0.267968, 0.223549, 0.512008, 1.),
-    (0.190631, 0.407061, 0.556089, 1.),
-    (0.127568, 0.566949, 0.550556, 1.),
-    (0.20803, 0.718701, 0.472873, 1.),
-    (0.565498, 0.84243, 0.262877, 1.),
-    (0.993248, 0.906157, 0.143936, 1.),
+    RgbaComponents(0.267004, 0.004874, 0.329415, 1.),
+    RgbaComponents(0.267968, 0.223549, 0.512008, 1.),
+    RgbaComponents(0.190631, 0.407061, 0.556089, 1.),
+    RgbaComponents(0.127568, 0.566949, 0.550556, 1.),
+    RgbaComponents(0.20803, 0.718701, 0.472873, 1.),
+    RgbaComponents(0.565498, 0.84243, 0.262877, 1.),
+    RgbaComponents(0.993248, 0.906157, 0.143936, 1.),
 ];
 
 const INFERNO7: [RgbaComponents; 7] = [
-    (0.001462, 0.000466, 0.013866, 1.),
-    (0.197297, 0.0384, 0.367535, 1.),
-    (0.472328, 0.110547, 0.428334, 1.),
-    (0.735683, 0.215906, 0.330245, 1.),
-    (0.929644, 0.411479, 0.145367, 1.),
-    (0.986175, 0.713153, 0.103863, 1.),
-    (0.988362, 0.998364, 0.644924, 1.),
+    RgbaComponents(0.001462, 0.000466, 0.013866, 1.),
+    RgbaComponents(0.197297, 0.0384, 0.367535, 1.),
+    RgbaComponents(0.472328, 0.110547, 0.428334, 1.),
+    RgbaComponents(0.735683, 0.215906, 0.330245, 1.),
+    RgbaComponents(0.929644, 0.411479, 0.145367, 1.),
+    RgbaComponents(0.986175, 0.713153, 0.103863, 1.),
+    RgbaComponents(0.988362, 0.998364, 0.644924, 1.),
 ];
 
 /// Create a colour gradient.
@@ -50,7 +51,10 @@ fn make_gradient(vmin: f64, vmax: f64, rgba: &[RgbaComponents]) -> GradientLinea
     let cols = nums
         .iter()
         .zip(rgba)
-        .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
+        .map(|(v, comps)| {
+            let comps = (comps.0, comps.1, comps.2, comps.3);
+            (*v, LinSrgba::from_components(comps))
+        })
         .collect();
     Gradient::with_domain(cols)
 }
@@ -58,7 +62,10 @@ fn make_gradient(vmin: f64, vmax: f64, rgba: &[RgbaComponents]) -> GradientLinea
 fn make_gradient_with_breaks(nums: &[(f64, RgbaComponents)]) -> GradientLinearRGBA {
     let cols = nums
         .iter()
-        .map(|(v, comps)| (*v, LinSrgba::from_components(*comps)))
+        .map(|(v, comps)| {
+            let comps = (comps.0, comps.1, comps.2, comps.3);
+            (*v, LinSrgba::from_components(comps))
+        })
         .collect();
     Gradient::with_domain(cols)
 }
@@ -102,8 +109,8 @@ impl Default for Composite {
             hashmap: None,
             display: Some("Gradient".to_string()),
             colour_definition: ColourDefinition::Colours(vec![
-                (0.0, 0.0, 0.0, 0.0),
-                (1.0, 1.0, 1.0, 1.0),
+                RgbaComponents(0.0, 0.0, 0.0, 0.0),
+                RgbaComponents(1.0, 1.0, 1.0, 1.0),
             ]),
         }
     }
@@ -252,14 +259,14 @@ fn custom_handle(comp: &Composite, values: &[f64], no_data_values: Option<&[f64]
 fn hashmap_handle(comp: &Composite, values: &[f64]) -> [u8; 4] {
     let val = values[0];
     let hash = comp.hashmap.as_ref().unwrap();
-    let (r, g, b, a) = hash
+    let comp = hash
         .get(&(val.trunc() as isize))
-        .unwrap_or(&(0.0, 0.0, 0.0, 0.0));
+        .unwrap_or(&RgbaComponents(0.0, 0.0, 0.0, 0.0));
     [
-        (r * 255.0) as u8,
-        (g * 255.0) as u8,
-        (b * 255.0) as u8,
-        (a * 255.0) as u8,
+        (comp.0 * 255.0) as u8,
+        (comp.1 * 255.0) as u8,
+        (comp.2 * 255.0) as u8,
+        (comp.3 * 255.0) as u8,
     ]
 }
 
@@ -326,7 +333,10 @@ mod tests {
                 let expected = $colours;
                 let from_grad: Vec<RgbaComponents> = (0..len)
                     .into_iter()
-                    .map(|i| grad.get(i as f64).into_components())
+                    .map(|i| {
+                        let comps = grad.get(i as f64).into_components();
+                        RgbaComponents(comps.0, comps.1, comps.2, comps.3)
+                    })
                     .collect();
                 assert_eq!(from_grad, expected)
             }

@@ -11,6 +11,7 @@ pub mod errors;
 pub mod mercator;
 pub mod png;
 pub mod raster;
+pub mod rgba_components;
 pub mod server;
 pub mod tiles;
 pub mod windows;
