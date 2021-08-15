@@ -2,6 +2,8 @@ use crate::cmap::{viridis, ColourDefinition, Composite, HandleGet};
 use crate::rgba_components::RgbaComponents;
 use crate::server::mapsettings::{MapSettings, Style};
 
+use serde::Deserialize;
+
 #[test]
 fn test_new_rgb_composite() {
     let comp = Composite::new_rgb_composite(vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0]);
@@ -246,4 +248,90 @@ async fn test_style_hierarchy() {
         .expect("Style not availble in MapSettings")
         .into();
     assert_eq!(gradient.get(&[1.0], None), [253, 231, 36, 255]);
+}
+
+#[async_std::test]
+async fn test_config_is_deserialized() {
+    let config0 = r#"
+{
+  "name": "name",
+  "path": "file.tif",
+  "style": {
+    "colours": [
+      [0.0, [0.82, 0.82, 0.82, 1.0]],
+      [5.0, [0.98, 0.941, 0.42, 1.0]]
+    ],
+    "bands": [1]
+  }
+}"#;
+    let settings: MapSettings = serde_json::from_str(config0).unwrap();
+
+    let expected = &ColourDefinition::ColoursAndBreaks(vec![
+        (0.0, RgbaComponents(0.82, 0.82, 0.82, 1.)),
+        (5.0, RgbaComponents(0.98, 0.941, 0.42, 1.)),
+    ]);
+
+    assert_eq!(
+        settings.style.as_ref().unwrap().colours.as_ref().unwrap(),
+        expected
+    );
+}
+
+#[async_std::test]
+async fn test_config_is_deserialized_when_using_hex_strings() {
+    #[derive(Deserialize)]
+    struct ColorDefinition {
+        color: RgbaComponents,
+    }
+    let color_hex = r##"
+{
+  "color": "#0000ffff"
+}"##;
+    let color_components = r##"
+{
+  "color": [1.0, 1.0, 1.0, 1.0]
+}"##;
+
+    let c = RgbaComponents::from_str("#0000ffff").unwrap();
+    assert_eq!(c, RgbaComponents(0.0, 0.0, 1.0, 1.0));
+
+    let color_components_deserialized: ColorDefinition =
+        serde_json::from_str(color_components).unwrap();
+    assert_eq!(
+        color_components_deserialized.color,
+        RgbaComponents(1.0, 1.0, 1.0, 1.0)
+    );
+
+    let color_hex_deserialized: ColorDefinition = serde_json::from_str(color_hex).unwrap();
+    assert_eq!(
+        color_hex_deserialized.color,
+        RgbaComponents(0.0, 0.0, 1.0, 1.0)
+    )
+}
+
+#[async_std::test]
+async fn test_config_map_settings_is_deserialized_when_using_hex_strings() {
+    let config0 = r##"
+{
+  "name": "name",
+  "path": "file.tif",
+  "style": {
+    "colours": [
+      [0.0, "#0000ffff"],
+      [1.0, "#00ff00ff"]
+    ],
+    "bands": [1]
+  }
+}"##;
+    let settings: MapSettings = serde_json::from_str(config0).unwrap();
+
+    let expected = &ColourDefinition::ColoursAndBreaks(vec![
+        (0.0, RgbaComponents(0.82, 0.82, 0.82, 1.)),
+        (5.0, RgbaComponents(0.98, 0.941, 0.42, 1.)),
+    ]);
+
+    assert_eq!(
+        settings.style.as_ref().unwrap().colours.as_ref().unwrap(),
+        expected
+    );
 }
