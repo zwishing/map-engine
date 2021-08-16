@@ -1,13 +1,13 @@
 use crate::raster::{Raster, RawPixels};
 use crate::tiles::Tile;
 use gdal::raster::ResampleAlg;
-use ndarray::{s, Array, Array3};
+use ndarray::{s, Array, Array2, Array3};
 use std::path::PathBuf;
 
 #[async_std::test]
 async fn test_read_tile_float() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -22,7 +22,7 @@ async fn test_read_tile_float() {
 #[async_std::test]
 async fn test_read_tile_all_bands() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, None, None).unwrap();
     assert_eq!(arr.as_array().shape(), &[2, 256, 256]);
@@ -31,7 +31,7 @@ async fn test_read_tile_all_bands() {
 #[async_std::test]
 async fn test_read_tile_int() {
     let path = PathBuf::from("src/tests/data/categorical_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -44,7 +44,7 @@ async fn test_read_tile_int() {
 #[async_std::test]
 async fn test_read_tile_overview() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -59,7 +59,7 @@ async fn test_read_tile_overview() {
 #[async_std::test]
 async fn test_read_tile_overview_no_metadata() {
     let path = PathBuf::from("src/tests/data/chile_no_meta.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -74,7 +74,7 @@ async fn test_read_tile_overview_no_metadata() {
 #[async_std::test]
 async fn test_read_tile_overview_forced_resampling() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster
         .read_tile(&tile, Some(&[1]), Some(ResampleAlg::NearestNeighbour))
@@ -101,7 +101,7 @@ async fn test_read_tile_overview_forced_resampling() {
 #[async_std::test]
 async fn test_read_tile_no_overview() {
     let path = PathBuf::from("src/tests/data/chile_no_overview.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster
         .read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average))
@@ -118,7 +118,7 @@ async fn test_read_tile_no_overview() {
 #[async_std::test]
 async fn test_read_tile_no_overview_forced_resampling() {
     let path = PathBuf::from("src/tests/data/chile_no_overview.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -133,7 +133,7 @@ async fn test_read_tile_no_overview_forced_resampling() {
 #[async_std::test]
 async fn test_read_tile_with_oversampling() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(608, 1248, 11);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -148,7 +148,7 @@ async fn test_read_tile_with_oversampling() {
 #[async_std::test]
 async fn test_read_tile_completely_out_of_range() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(303, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -159,7 +159,7 @@ async fn test_read_tile_completely_out_of_range() {
 #[async_std::test]
 async fn test_read_tile_larger_than_range() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     // The whole image is 1/4 of the window size.
     let tile = Tile::new(76, 156, 8);
     let arr: RawPixels<f64> = raster
@@ -185,7 +185,7 @@ async fn test_read_tile_larger_than_range() {
 #[async_std::test]
 async fn test_tile_are_different() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile1 = Tile::new(608, 1248, 11);
     let arr: RawPixels<f64> = raster.read_tile(&tile1, Some(&[1]), None).unwrap();
     let expected = Array::from_iter([
@@ -208,7 +208,7 @@ async fn test_tile_are_different() {
 #[async_std::test]
 async fn test_read_mbtiles() {
     let path = PathBuf::from("src/tests/data/chile_optimised.mbtiles");
-    let raster = Raster::new(path);
+    let raster = Raster::new(path, None);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, None, None).unwrap();
     let expected = Array::from_iter([
@@ -219,4 +219,30 @@ async fn test_read_mbtiles() {
     .into_shape((3, 3, 4))
     .unwrap();
     assert_eq!(arr.as_array().slice(s![253..256, 253..256, ..]), expected);
+}
+
+#[async_std::test]
+async fn test_tranform_projection() {
+    let path = PathBuf::from("src/tests/data/chile_32718.tif");
+    let raster = Raster::new(path, None);
+    let tile = Tile::new(609, 1249, 11);
+    let arr: RawPixels<u32> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
+    let expected = Array2::from_shape_vec(
+        (3, 3),
+        vec![3717, 3691, 3691, 3760, 3810, 3810, 3760, 3810, 3810],
+    )
+    .unwrap();
+    assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
+
+    let path = PathBuf::from("src/tests/data/chile_32718.tif");
+    let raster = Raster::new(path, None);
+    let tile = Tile::new(304, 624, 10);
+    let arr: RawPixels<u32> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
+
+    let expected = Array2::from_shape_vec(
+        (3, 3),
+        vec![3582, 3564, 3489, 3675, 3697, 3672, 3677, 3753, 3811],
+    )
+    .unwrap();
+    assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }

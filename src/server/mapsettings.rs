@@ -19,6 +19,10 @@ pub struct MapSettings {
     pub style: Option<Style>,
     /// GDAL driver used to open the file
     pub driver_name: Option<String>,
+    /// Spatial reference system
+    pub spatial_ref_code: Option<i32>,
+    /// Spatial units
+    pub spatial_units: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

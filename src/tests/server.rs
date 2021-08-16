@@ -32,6 +32,8 @@ async fn test_init_state_succeeds() {
         no_data_value: Some(vec![0.0, 0.0]),
         style: Some(Style::default()),
         driver_name: Some("GTiff".to_string()),
+        spatial_ref_code: Some(3857),
+        spatial_units: Some("metre".to_string()),
     };
     let state = State::from_file(&conf_path).unwrap();
     assert_eq!(&expected, state.maps.get("chile_optimised").unwrap());

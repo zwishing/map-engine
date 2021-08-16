@@ -1,4 +1,5 @@
 use crate::errors::MapEngineError;
+use num_traits::AsPrimitive;
 use serde::{Deserialize, Serialize};
 use std::ops::Mul;
 
@@ -11,6 +12,38 @@ impl GeoTransform {
     pub fn new(geo: &[f64; 6]) -> Self {
         Self { geo: *geo }
     }
+    #[allow(clippy::many_single_char_names)]
+    pub fn from_gdal(geo: &[f64; 6]) -> Self {
+        let c = geo[0];
+        let a = geo[1];
+        let b = geo[2];
+        let f = geo[3];
+        let d = geo[4];
+        let e = geo[5];
+        Self::new(&[a, b, c, d, e, f])
+    }
+
+    pub fn translation(tx: f64, ty: f64) -> Self {
+        let geo = [1.0, 0.0, tx, 0.0, 1.0, ty];
+        Self::new(&geo)
+    }
+
+    pub fn scale(sx: f64, sy: f64) -> Self {
+        let geo = [sx, 0.0, 0.0, 0.0, sy, 0.0];
+        Self::new(&geo)
+    }
+
+    pub fn shear(sx: f64, sy: f64) -> Self {
+        let geo = [
+            1.0,
+            sx.to_radians().tan(),
+            0.0,
+            sy.to_radians().tan(),
+            1.0,
+            0.0,
+        ];
+        Self::new(&geo)
+    }
 
     #[allow(clippy::many_single_char_names)]
     pub fn to_tuple(&self) -> (f64, f64, f64, f64, f64, f64) {
@@ -21,6 +54,10 @@ impl GeoTransform {
         let e = self.geo[4];
         let f = self.geo[5];
         (a, b, c, d, e, f)
+    }
+
+    pub fn to_array(&self) -> [f64; 6] {
+        self.geo
     }
 
     pub fn inv(&self) -> Result<Self, MapEngineError> {
@@ -47,14 +84,9 @@ impl GeoTransform {
         a * e - b * d
     }
 
-    pub fn translation(&self, xoff: f64, yoff: f64) -> Self {
-        let geo = [1.0, 0.0, xoff, 0.0, 1.0, yoff];
-        Self::new(&geo)
-    }
-
     pub fn xy(&self, row: u32, col: u32) -> (f64, f64) {
         let (coff, roff) = (0.5, 0.5);
-        let trans = self.translation(coff, roff);
+        let trans = Self::translation(coff, roff);
         let tmp = self * &trans;
         &tmp * (col as f64, row as f64)
     }
@@ -68,16 +100,18 @@ impl GeoTransform {
         Ok((frow.floor() as i32, fcol.floor() as i32))
     }
 
+    #[allow(clippy::many_single_char_names)]
     pub fn to_gdal(&self) -> Self {
-        let geo = [
-            self.geo[1],
-            self.geo[2],
-            self.geo[0],
-            self.geo[4],
-            self.geo[5],
-            self.geo[3],
-        ];
+        let (a, b, c, d, e, f) = self.to_tuple();
+        let geo = [c, a, b, f, d, e];
         Self::new(&geo)
+    }
+
+    pub fn xoff(&self) -> f64 {
+        self.geo[2]
+    }
+    pub fn yoff(&self) -> f64 {
+        self.geo[5]
     }
 }
 
@@ -99,44 +133,30 @@ impl Mul<&GeoTransform> for &GeoTransform {
     }
 }
 
-// impl<T> From<T> for f64 {
-//     fn from(num: T) -> Self {
-//         0.0
-//     }
-// }
-
-// impl<T> Mul<(T, T)> for &GeoTransform {
-//     type Output = (f64, f64);
-
-//     fn mul(self, rhs: (T, T)) -> (f64, f64) {
-//         let (sa, sb, sc, sd, se, sf) = self.to_tuple();
-//         let (vx, vy) = rhs;
-//         let vx: f64 = vx.into();
-//         let vy: f64 = vy.into();
-//         (vx * sa + vy * sb + sc, vx * sd + vy * se + sf)
-//     }
-// }
-
-impl Mul<(u32, u32)> for &GeoTransform {
+impl<T> Mul<(T, T)> for &GeoTransform
+where
+    T: AsPrimitive<f64>,
+{
     type Output = (f64, f64);
 
-    fn mul(self, rhs: (u32, u32)) -> (f64, f64) {
+    fn mul(self, rhs: (T, T)) -> Self::Output {
         let (sa, sb, sc, sd, se, sf) = self.to_tuple();
         let (vx, vy) = rhs;
-        let vx: f64 = vx.into();
-        let vy: f64 = vy.into();
+        let vx: f64 = vx.as_();
+        let vy: f64 = vy.as_();
         (vx * sa + vy * sb + sc, vx * sd + vy * se + sf)
     }
 }
 
-impl Mul<(f64, f64)> for &GeoTransform {
-    type Output = (f64, f64);
-
-    fn mul(self, rhs: (f64, f64)) -> (f64, f64) {
-        let (sa, sb, sc, sd, se, sf) = self.to_tuple();
-        let (vx, vy) = rhs;
-        let vx: f64 = vx;
-        let vy: f64 = vy;
-        (vx * sa + vy * sb + sc, vx * sd + vy * se + sf)
+impl From<gdal::GeoTransform> for GeoTransform {
+    #[allow(clippy::many_single_char_names)]
+    fn from(geo: gdal::GeoTransform) -> Self {
+        let c = geo[0];
+        let a = geo[1];
+        let b = geo[2];
+        let f = geo[3];
+        let d = geo[4];
+        let e = geo[5];
+        Self::new(&[a, b, c, d, e, f])
     }
 }

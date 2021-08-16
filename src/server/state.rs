@@ -121,8 +121,13 @@ impl State {
             map.driver_name = Some(src.driver().short_name());
 
             let geo = src.geo_transform().unwrap();
-            let geo = GeoTransform::new(&geo).to_gdal();
+            let geo = GeoTransform::from_gdal(&geo);
             map.geotransform = Some(geo);
+
+            let spatial_ref_code = src.spatial_ref()?.auth_code()?;
+            map.spatial_ref_code = Some(spatial_ref_code as i32);
+            let spatial_units = src.spatial_ref()?.linear_units_name()?;
+            map.spatial_units = Some(spatial_units);
 
             State::validate_no_data_values(&src, &mut map)?;
             State::validate_bands(&map)?;

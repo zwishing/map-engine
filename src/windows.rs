@@ -1,6 +1,7 @@
+use crate::affine::GeoTransform;
 use serde::{Deserialize, Serialize};
 use std::cmp;
-use std::ops::Div;
+use std::ops::Mul;
 
 /// A data window representing a section of a raster image
 #[derive(Debug, Default, PartialEq, Copy, Clone, Serialize, Deserialize)]
@@ -41,9 +42,30 @@ impl Window {
     pub fn is_zero(self) -> bool {
         self.height == 0 || self.width == 0
     }
+
     /// Check if both windows intersect
     pub fn intersects(&self, other: &Window) -> bool {
         intersection(&[*self, *other]).is_some()
+    }
+
+    /// Get a GeoTransform relative to this window
+    pub fn geotransform(&self, geo: &GeoTransform) -> GeoTransform {
+        let (x, y) = geo * (self.col_off, self.row_off);
+        let c = geo.geo[2];
+        let f = geo.geo[5];
+        &GeoTransform::translation(x - c, y - f) * geo
+    }
+
+    /// Get the spatial bounds of the window
+    pub fn bounds(&self, geo: &GeoTransform) -> (f64, f64, f64, f64) {
+        let row_min = self.row_off;
+        let row_max = row_min + self.height as isize;
+        let col_min = self.col_off;
+        let col_max = col_min + self.width as isize;
+
+        let (left, bottom) = geo * (col_min, row_max);
+        let (right, top) = geo * (col_max, row_min);
+        (left, bottom, right, top)
     }
 
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
@@ -66,15 +88,19 @@ impl Window {
     // }
 }
 
-impl Div<f64> for &Window {
+impl Mul<f64> for Window {
     type Output = Window;
 
-    fn div(self, rhs: f64) -> Window {
+    fn mul(self, rhs: f64) -> Window {
+        let extended_width = (self.width as f64 * rhs).ceil() as isize;
+        let extended_height = (self.height as f64 * rhs).ceil() as isize;
+        let col_shift = (extended_width - self.width as isize) / 2;
+        let row_shift = (extended_width - self.width as isize) / 2;
         Window::new(
-            (self.col_off as f64 / rhs).floor() as isize,
-            (self.row_off as f64 / rhs).floor() as isize,
-            (self.width as f64 / rhs).ceil() as usize,
-            (self.height as f64 / rhs).ceil() as usize,
+            self.col_off - col_shift,
+            self.row_off - row_shift,
+            extended_width as usize,
+            extended_height as usize,
         )
     }
 }

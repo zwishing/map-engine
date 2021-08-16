@@ -13,7 +13,7 @@ path = "src/bin/server.rs"
 [dependencies]
 async-std = { version = "1.6.5", features = ["attributes"] }
 gdal = { version = "0.9", features = ["ndarray"]}
-#gdal = { git = "https://github.com/georust/gdal", rev = "bf0d79dcff0487c3e0f3aa211872e15d60756153"}
+#gdal = { git = "https://github.com/georust/gdal", rev = "bf0d79dcff0487c3e0f3aa211872e15d60756153", features = ["ndarray"]}
 libc = "0.2"
 ndarray = "0.15"
 num-traits = "0.2"

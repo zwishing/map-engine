@@ -15,3 +15,10 @@ async fn test_no_intersection() {
     let inter = intersection(&[win1, win2]);
     assert_eq!(inter, None);
 }
+
+#[async_std::test]
+async fn test_scale_window() {
+    let win = Window::new(0, 0, 100, 100) * 1.02;
+    assert_eq!(win, Window::new(-1, -1, 102, 102));
+    assert_eq!(win * (1.0 / 1.02), Window::new(0, 0, 100, 100));
+}

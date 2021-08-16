@@ -27,7 +27,9 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
     };
     let req_map = &req_map.unwrap();
 
-    let win = tile.to_window(req_map.geotransform.as_ref().expect("Invalid tile"))?;
+    let raster = Raster::new(PathBuf::from(&req_map.path), Some(req_map.clone()));
+    // TODO: Avoid reading the raster
+    let (win, _) = tile.to_window(&raster)?;
     if !win.intersects(&req_map.extent.unwrap()) {
         info!(
             "{:?} does not intersect {}. Returning empty {}",
@@ -48,7 +50,6 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
         .map(|v| no_data_value[*v as usize - 1])
         .collect();
 
-    let raster = Raster::new(PathBuf::from(&req_map.path));
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(bands), None)?;
     let styled = arr.style(style_gradient, style_no_data_value)?;
 

@@ -205,7 +205,7 @@ mod test {
         let no_data_value = band.no_data_value().unwrap_or(0.0);
         let (vmin, vmax) = (0.0, 27412.0); // Extracted from raster
 
-        let raster = Raster::new(path);
+        let raster = Raster::new(path, None);
         let tile = Tile::new(304, 624, 10);
         let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
         let styled = arr
