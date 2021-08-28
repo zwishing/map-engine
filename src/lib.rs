@@ -7,6 +7,7 @@ mod tests;
 
 pub mod affine;
 pub mod cmap;
+pub mod colour;
 pub mod errors;
 pub mod mercator;
 pub mod png;

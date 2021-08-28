@@ -176,8 +176,8 @@ mod test {
 
         let style = Style {
             colours: Some(ColourDefinition::Colours(vec![
-                (0., 0., 0., 1.),
-                (1., 1., 1., 1.),
+                (0., 0., 0., 1.).into(),
+                (1., 1., 1., 1.).into(),
             ])),
             bands: Some(vec![1, 2, 3]),
             ..Default::default()
@@ -214,8 +214,8 @@ mod test {
 
         let style = Style {
             colours: Some(ColourDefinition::Colours(vec![
-                (0., 0., 0., 1.),
-                (1., 1., 1., 1.),
+                (0., 0., 0., 1.).into(),
+                (1., 1., 1., 1.).into(),
             ])),
             bands: Some(vec![1]),
             ..Default::default()

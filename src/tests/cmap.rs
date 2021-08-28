@@ -137,8 +137,8 @@ async fn test_make_gradient_from_map_settings_colours() {
         vmin: Some(0.0),
         vmax: Some(100.0),
         colours: Some(ColourDefinition::Colours(vec![
-            (0.0, 0.0, 0.0, 1.0),
-            (1.0, 1.0, 1.0, 1.0),
+            (0.0, 0.0, 0.0, 1.0).into(),
+            (1.0, 1.0, 1.0, 1.0).into(),
         ])),
         ..Default::default()
     };
@@ -160,8 +160,8 @@ async fn test_make_gradient_from_map_settings_colours() {
 async fn test_make_gradient_from_map_settings_colours_and_breaks() {
     let mut style = Style {
         colours: Some(ColourDefinition::Colours(vec![
-            (0.0, 0.0, 0.0, 1.0),
-            (1.0, 1.0, 1.0, 1.0),
+            (0.0, 0.0, 0.0, 1.0).into(),
+            (1.0, 1.0, 1.0, 1.0).into(),
         ])),
         ..Default::default()
     };
@@ -178,9 +178,9 @@ async fn test_make_gradient_from_map_settings_colours_and_breaks() {
     assert_eq!(gradient.get(&[0.5], None), [127, 127, 127, 255]);
 
     let colours = ColourDefinition::ColoursAndBreaks(vec![
-        (0.0, (0.0, 0.0, 0.0, 1.0)),
-        (0.25, (0.5, 0.5, 0.5, 1.0)),
-        (1.0, (1.0, 1.0, 1.0, 1.0)),
+        (0.0, (0.0, 0.0, 0.0, 1.0).into()),
+        (0.25, (0.5, 0.5, 0.5, 1.0).into()),
+        (1.0, (1.0, 1.0, 1.0, 1.0).into()),
     ]);
     style.colours = Some(colours);
     settings.style = Some(style);
@@ -222,8 +222,8 @@ async fn test_style_hierarchy() {
     let style = Style {
         name: Some("viridis".to_string()),
         colours: Some(ColourDefinition::Colours(vec![
-            (0.0, 0.0, 0.0, 1.0),
-            (1.0, 1.0, 1.0, 1.0),
+            (0.0, 0.0, 0.0, 1.0).into(),
+            (1.0, 1.0, 1.0, 1.0).into(),
         ])),
         ..Default::default()
     };

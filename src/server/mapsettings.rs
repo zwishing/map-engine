@@ -39,8 +39,8 @@ impl Default for Style {
         Self {
             name: None,
             colours: Some(ColourDefinition::Colours(vec![
-                (0., 0., 0., 1.),
-                (1., 1., 1., 1.),
+                (0., 0., 0., 1.).into(),
+                (1., 1., 1., 1.).into(),
             ])),
             vmin: Some(0.),
             vmax: Some(1.),

@@ -1,20 +1,22 @@
 // cmaps from python
 // Eg: `matplotlib.cm.get_cmap('viridis', 7).colors`
 // Potentialy use this data: https://github.com/matplotlib/matplotlib/blob/c06e8709dde6504d396349c0c80ef019c88c3927/lib/matplotlib/_cm_listed.py
-use crate::server::mapsettings::Style;
+use crate::{
+    colour::{Colour, RgbaComponents},
+    server::mapsettings::Style,
+};
 use ndarray::Array;
-use palette::encoding::Linear;
-use palette::encoding::Srgb;
-use palette::rgb::Rgb;
-use palette::Alpha;
-use palette::{Gradient, LinSrgba};
+use palette::{
+    encoding::{Linear, Srgb},
+    rgb::Rgb,
+    Alpha, Gradient, LinSrgba,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::convert::{From, TryInto};
 
 /// A linear RGBA gradient
 pub type GradientLinearRGBA = Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>>;
-pub type RgbaComponents = (f64, f64, f64, f64);
 
 const VIRIDIS7: [RgbaComponents; 7] = [
     (0.267004, 0.004874, 0.329415, 1.),
@@ -76,9 +78,9 @@ pub fn inferno(vmin: f64, vmax: f64) -> GradientLinearRGBA {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ColourDefinition {
-    Discrete(Vec<(isize, RgbaComponents)>),
-    Colours(Vec<RgbaComponents>),
-    ColoursAndBreaks(Vec<(f64, RgbaComponents)>),
+    Discrete(Vec<(isize, Colour)>),
+    Colours(Vec<Colour>),
+    ColoursAndBreaks(Vec<(f64, Colour)>),
     RGB([f64; 3], [f64; 3]),
 }
 
@@ -102,8 +104,8 @@ impl Default for Composite {
             hashmap: None,
             display: Some("Gradient".to_string()),
             colour_definition: ColourDefinition::Colours(vec![
-                (0.0, 0.0, 0.0, 0.0),
-                (1.0, 1.0, 1.0, 1.0),
+                (0.0, 0.0, 0.0, 0.0).into(),
+                (1.0, 1.0, 1.0, 1.0).into(),
             ]),
         }
     }
@@ -161,7 +163,9 @@ impl Composite {
             vmax: Some(vec![vmax]),
             cmap_f: Some(Box::new(closure)),
             display: Some("Gradient".to_string()),
-            colour_definition: ColourDefinition::Colours(colours),
+            colour_definition: ColourDefinition::Colours(
+                colours.into_iter().map(Into::into).collect(),
+            ),
             ..Default::default()
         }
     }
@@ -173,7 +177,12 @@ impl Composite {
         Self {
             cmap_f: Some(Box::new(closure)),
             display: Some("GradientWithBreaks".to_string()),
-            colour_definition: ColourDefinition::ColoursAndBreaks(cols_and_breaks),
+            colour_definition: ColourDefinition::ColoursAndBreaks(
+                cols_and_breaks
+                    .into_iter()
+                    .map(|(n, comp)| (n, comp.into()))
+                    .collect(),
+            ),
             ..Default::default()
         }
     }
@@ -184,7 +193,12 @@ impl Composite {
         Self {
             display: Some("DiscretePalette".to_string()),
             hashmap: Some(hashmap),
-            colour_definition: ColourDefinition::Discrete(cols_and_breaks),
+            colour_definition: ColourDefinition::Discrete(
+                cols_and_breaks
+                    .into_iter()
+                    .map(|(n, comp)| (n, comp.into()))
+                    .collect(),
+            ),
             ..Default::default()
         }
     }
@@ -295,18 +309,30 @@ impl From<&Style> for Composite {
                 colours: Some(col_def),
                 ..
             } => match col_def {
-                ColourDefinition::Colours(col_vec) => {
-                    Composite::new_custom_gradient(vmin, vmax, col_vec.clone())
-                }
+                ColourDefinition::Colours(col_vec) => Composite::new_custom_gradient(
+                    vmin,
+                    vmax,
+                    col_vec.clone().into_iter().map(Into::into).collect(),
+                ),
                 ColourDefinition::ColoursAndBreaks(cols_and_breaks) => {
-                    Composite::new_gradient_with_breaks(cols_and_breaks.clone())
+                    Composite::new_gradient_with_breaks(
+                        cols_and_breaks
+                            .clone()
+                            .into_iter()
+                            .map(|(n, comp)| (n, comp.into()))
+                            .collect(),
+                    )
                 }
                 ColourDefinition::RGB(vmin, vmax) => {
                     Composite::new_rgb_composite(vmin.to_vec(), vmax.to_vec())
                 }
-                ColourDefinition::Discrete(col_vec) => {
-                    Composite::new_discrete_palette(col_vec.clone())
-                }
+                ColourDefinition::Discrete(col_vec) => Composite::new_discrete_palette(
+                    col_vec
+                        .clone()
+                        .into_iter()
+                        .map(|(n, comp)| (n, comp.into()))
+                        .collect(),
+                ),
             },
             _ => Composite::new_gradient(vmin, vmax, &viridis),
         }
@@ -335,4 +361,28 @@ mod tests {
 
     test_cmap!(test_viridis, viridis, VIRIDIS7);
     test_cmap!(test_inferno, inferno, INFERNO7);
+
+    #[async_std::test]
+    async fn test_colour_definition_is_deserialized() {
+        let expected_col_def = ColourDefinition::Colours(vec![
+            (1., 0., 0., 1.).into(),
+            (0., 1., 0., 1.).into(),
+            (0., 0., 1., 1.).into(),
+        ]);
+
+        let s = r#"[
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0]
+        ]"#;
+        let col_def: ColourDefinition = serde_json::from_str(s).unwrap();
+        assert_eq!(col_def, expected_col_def);
+        let s = r#"[
+        "ff0000ff",
+        "00ff00ff",
+        "0000ffff"
+        ]"#;
+        let col_def: ColourDefinition = serde_json::from_str(s).unwrap();
+        assert_eq!(col_def, expected_col_def);
+    }
 }
