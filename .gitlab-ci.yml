@@ -1,4 +1,4 @@
-image: quay.io/licorna/rust-map-engine-deps:latest
+image: registry.gitlab.com/spadarian/map_engine 
 
 
 default:
