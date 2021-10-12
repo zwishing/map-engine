@@ -1,7 +1,7 @@
-use crate::{
+use crate::state::State;
+use map_engine::{
     png::EMPTY_PNG,
     raster::{Raster, RawPixels},
-    server::state::State,
     tiles::Tile,
 };
 use std::convert::Into;
@@ -27,7 +27,7 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
     };
     let req_map = &req_map.unwrap();
 
-    let raster = Raster::new(PathBuf::from(&req_map.path), Some(req_map.clone()));
+    let raster = Raster::new(PathBuf::from(&req_map.path));
     // TODO: Avoid reading the raster
     let (win, _) = tile.to_window(&raster)?;
     if !win.intersects(&req_map.extent.unwrap()) {

@@ -140,8 +140,8 @@ mod tests {
     use super::*;
     use std::convert::TryInto;
 
-    #[async_std::test]
-    async fn test_decode_hex() {
+    #[test]
+    fn test_decode_hex() {
         let expected_comp: RgbaComponents = (1., 0., 0., 1.);
         assert_eq!(decode_hex("ff0000ff").unwrap(), expected_comp);
         assert_eq!(decode_hex("FF0000FF").unwrap(), expected_comp);
@@ -150,8 +150,8 @@ mod tests {
         assert_eq!(decode_hex("#ff0000").unwrap(), expected_comp);
     }
 
-    #[async_std::test]
-    async fn test_colour_from() {
+    #[test]
+    fn test_colour_from() {
         assert_eq!(
             Colour::try_from("ff0000ff").unwrap(),
             "ff0000ff".try_into().unwrap()
@@ -163,8 +163,8 @@ mod tests {
         assert!(Colour::try_from("ff0000gg").is_err());
     }
 
-    #[async_std::test]
-    async fn test_colour_is_deserialized() {
+    #[test]
+    fn test_colour_is_deserialized() {
         let expected_col = Colour::Seq((1., 0., 0., 1.));
         let expected_comp: RgbaComponents = (1., 0., 0., 1.);
 
@@ -191,14 +191,14 @@ mod tests {
         assert_eq!(comp, expected_comp);
     }
 
-    #[async_std::test]
+    #[test]
     #[should_panic]
-    async fn test_hex_colour_panics() {
+    fn test_hex_colour_panics() {
         let _: RgbaComponents = Colour::Hex("ff0000ff".to_string()).into();
     }
 
-    #[async_std::test]
-    async fn test_colour_deserialized_fails() {
+    #[test]
+    fn test_colour_deserialized_fails() {
         let s = "\"ff0000gg\"";
         let col: Result<Colour, _> = serde_json::from_str(s);
         let expected_msg =

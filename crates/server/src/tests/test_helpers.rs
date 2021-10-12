@@ -6,7 +6,7 @@ pub fn create_config(content: Option<&[u8]>, temp: bool) -> String {
 [
   {
     "name": "chile_optimised",
-    "path": "src/tests/data/chile_optimised.tif"
+    "path": "../map-engine/src/tests/data/chile_optimised.tif"
   }
 ]
 "#;

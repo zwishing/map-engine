@@ -42,9 +42,8 @@ where
     ///
     /// # Arguments
     ///
-    /// * `cmap` - A colour map that maps pixel values to rgba. At the moment, only gradients are
-    /// supported.
-    /// * `no_data_value` - Pixel value to be set as fully transparent.
+    /// * `cmap` - A colour map that maps pixel values to rgba.
+    /// * `no_data_values` - Pixel values to be set as fully transparent.
     pub fn style(
         self,
         cmap: Composite,
@@ -197,15 +196,15 @@ mod test {
     use ndarray::{arr3, s};
     use std::path::PathBuf;
 
-    #[async_std::test]
-    async fn test_write() {
+    #[test]
+    fn test_write() {
         let path = PathBuf::from("src/tests/data/chile_optimised.tif");
         let src = Dataset::open(&path).unwrap();
         let band = src.rasterband(1).unwrap();
         let no_data_value = band.no_data_value().unwrap_or(0.0);
         let (vmin, vmax) = (0.0, 27412.0); // Extracted from raster
 
-        let raster = Raster::new(path, None);
+        let raster = Raster::new(path);
         let tile = Tile::new(304, 624, 10);
         let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
         let styled = arr
@@ -219,8 +218,8 @@ mod test {
         styled.write_to_disk(out_path).unwrap();
     }
 
-    #[async_std::test]
-    async fn test_style_tile() {
+    #[test]
+    fn test_style_tile() {
         // let arr = RawPixels::new(arr3(&[[[0.0, 0.25], [0.5, 1.]], [[0.0, 0.0], [0.0, 0.0]]]));
         let arr = RawPixels::new(arr3(&[[[0.0, 0.25], [0.5, 1.]]]), "");
         let styled = arr
@@ -233,8 +232,8 @@ mod test {
         assert_eq!(styled.as_array()[[0, 1, 3]], 0); // 0.25 is transparent
     }
 
-    #[async_std::test]
-    async fn test_style_rgb_tile() {
+    #[test]
+    fn test_style_rgb_tile() {
         let arr = RawPixels::new(
             arr3(&[
                 [[1.0, 0.0], [0.0, 0.25]],
@@ -264,9 +263,9 @@ mod test {
         assert_eq!(styled.as_array().slice(s![1, 1, ..]).to_vec()[3], 0); // Transparent pixel
     }
 
-    #[async_std::test]
+    #[test]
     #[should_panic]
-    async fn test_style_tile_with_gradient_fails() {
+    fn test_style_tile_with_gradient_fails() {
         let arr = RawPixels::new(arr3(&[[[1.0, 0.0], [0.0, 0.25]]]), "");
         // TODO: Should style panic, return a Result, or provide a good default as a fallback?
         arr.style(
@@ -276,9 +275,9 @@ mod test {
         .unwrap();
     }
 
-    #[async_std::test]
+    #[test]
     #[should_panic]
-    async fn test_style_rgb_tile_fails() {
+    fn test_style_rgb_tile_fails() {
         let arr = RawPixels::new(
             arr3(&[
                 [[1.0, 0.0], [0.0, 0.25]],

@@ -3,7 +3,6 @@ pub mod pixels;
 use crate::{
     affine::GeoTransform,
     errors::MapEngineError,
-    server::mapsettings::MapSettings,
     tiles::{Tile, TILE_SIZE},
     windows::intersection,
     windows::Window,
@@ -21,12 +20,11 @@ use std::path::PathBuf;
 
 pub struct Raster {
     pub path: PathBuf,
-    pub settings: Option<MapSettings>,
 }
 
 impl Raster {
-    pub fn new(path: PathBuf, settings: Option<MapSettings>) -> Self {
-        Self { path, settings }
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
     }
 
     /// Read a tile from raster file.
@@ -44,7 +42,7 @@ impl Raster {
     /// use std::path::PathBuf;
     ///
     /// let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    /// let raster = Raster::new(path, None);
+    /// let raster = Raster::new(path);
     /// let tile = Tile::new(304, 624, 10);
     ///
     /// let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average)).unwrap();
@@ -327,8 +325,8 @@ mod test {
     use super::*;
     use std::path::Path;
 
-    #[async_std::test]
-    async fn test_try_boundless() {
+    #[test]
+    fn test_try_boundless() {
         let path = Path::new("src/tests/data/chile_optimised.tif");
         let src = Dataset::open(path).unwrap();
         let geo = src.geo_transform().unwrap();
@@ -387,8 +385,8 @@ mod test {
         // assert!(arr.is_some());
         // }
 
-        // #[async_std::test]
-        // async fn test_non_intersecting_returns_no_data_tile() {
+        // #[test]
+        // fn test_non_intersecting_returns_no_data_tile() {
         // let path = Path::new("src/tests/data/categorical_optimised.tif");
         // let src = Dataset::open(path).unwrap();
         // let mut band = src.rasterband(1).unwrap();
@@ -412,8 +410,8 @@ mod test {
         // // });
     }
 
-    //     #[async_std::test]
-    //     async fn test_generic_function_returns_expected_type() {
+    //     #[test]
+    //     fn test_generic_function_returns_expected_type() {
     //         let path = Path::new("src/tests/data/chile_optimised.tif");
     //         let src = Dataset::open(path).unwrap();
     //         let band = src.rasterband(1).unwrap();

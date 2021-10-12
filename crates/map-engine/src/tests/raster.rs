@@ -4,10 +4,10 @@ use gdal::raster::ResampleAlg;
 use ndarray::{s, Array, Array2, Array3};
 use std::path::PathBuf;
 
-#[async_std::test]
-async fn test_read_tile_float() {
+#[test]
+fn test_read_tile_float() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -19,19 +19,19 @@ async fn test_read_tile_float() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_all_bands() {
+#[test]
+fn test_read_tile_all_bands() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, None, None).unwrap();
     assert_eq!(arr.as_array().shape(), &[2, 256, 256]);
 }
 
-#[async_std::test]
-async fn test_read_tile_int() {
+#[test]
+fn test_read_tile_int() {
     let path = PathBuf::from("src/tests/data/categorical_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -41,10 +41,10 @@ async fn test_read_tile_int() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_overview() {
+#[test]
+fn test_read_tile_overview() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -56,10 +56,10 @@ async fn test_read_tile_overview() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_overview_no_metadata() {
+#[test]
+fn test_read_tile_overview_no_metadata() {
     let path = PathBuf::from("src/tests/data/chile_no_meta.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -71,10 +71,10 @@ async fn test_read_tile_overview_no_metadata() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_overview_forced_resampling() {
+#[test]
+fn test_read_tile_overview_forced_resampling() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster
         .read_tile(&tile, Some(&[1]), Some(ResampleAlg::NearestNeighbour))
@@ -98,10 +98,10 @@ async fn test_read_tile_overview_forced_resampling() {
     assert_ne!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_no_overview() {
+#[test]
+fn test_read_tile_no_overview() {
     let path = PathBuf::from("src/tests/data/chile_no_overview.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster
         .read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average))
@@ -115,10 +115,10 @@ async fn test_read_tile_no_overview() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_no_overview_forced_resampling() {
+#[test]
+fn test_read_tile_no_overview_forced_resampling() {
     let path = PathBuf::from("src/tests/data/chile_no_overview.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(152, 312, 9);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -130,10 +130,10 @@ async fn test_read_tile_no_overview_forced_resampling() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_with_oversampling() {
+#[test]
+fn test_read_tile_with_oversampling() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(608, 1248, 11);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -145,10 +145,10 @@ async fn test_read_tile_with_oversampling() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_completely_out_of_range() {
+#[test]
+fn test_read_tile_completely_out_of_range() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(303, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
@@ -156,10 +156,10 @@ async fn test_read_tile_completely_out_of_range() {
     assert_eq!(arr.as_array(), expected);
 }
 
-#[async_std::test]
-async fn test_read_tile_larger_than_range() {
+#[test]
+fn test_read_tile_larger_than_range() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     // The whole image is 1/4 of the window size.
     let tile = Tile::new(76, 156, 8);
     let arr: RawPixels<f64> = raster
@@ -182,10 +182,10 @@ async fn test_read_tile_larger_than_range() {
     assert_eq!(arr.as_array().slice(s![0, 62..65, 62..65]), expected);
 }
 
-#[async_std::test]
-async fn test_tile_are_different() {
+#[test]
+fn test_tile_are_different() {
     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile1 = Tile::new(608, 1248, 11);
     let arr: RawPixels<f64> = raster.read_tile(&tile1, Some(&[1]), None).unwrap();
     let expected = Array::from_iter([
@@ -205,10 +205,10 @@ async fn test_tile_are_different() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 }
 
-#[async_std::test]
-async fn test_read_mbtiles() {
+#[test]
+fn test_read_mbtiles() {
     let path = PathBuf::from("src/tests/data/chile_optimised.mbtiles");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<f64> = raster.read_tile(&tile, None, None).unwrap();
     let expected = Array::from_iter([
@@ -221,10 +221,10 @@ async fn test_read_mbtiles() {
     assert_eq!(arr.as_array().slice(s![253..256, 253..256, ..]), expected);
 }
 
-#[async_std::test]
-async fn test_tranform_projection() {
+#[test]
+fn test_tranform_projection() {
     let path = PathBuf::from("src/tests/data/chile_32718.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(609, 1249, 11);
     let arr: RawPixels<u32> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
     let expected = Array2::from_shape_vec(
@@ -235,7 +235,7 @@ async fn test_tranform_projection() {
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
 
     let path = PathBuf::from("src/tests/data/chile_32718.tif");
-    let raster = Raster::new(path, None);
+    let raster = Raster::new(path);
     let tile = Tile::new(304, 624, 10);
     let arr: RawPixels<u32> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
 

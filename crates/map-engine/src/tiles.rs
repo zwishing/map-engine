@@ -1,6 +1,6 @@
 use crate::{
-    affine::GeoTransform, errors::MapEngineError, raster::Raster, server::SUPPORTED_FORMATS,
-    windows::Window, MAXZOOMLEVEL,
+    affine::GeoTransform, errors::MapEngineError, raster::Raster, windows::Window, MAXZOOMLEVEL,
+    SUPPORTED_FORMATS,
 };
 use gdal::{
     spatial_ref::{CoordTransform, SpatialRef},
@@ -197,24 +197,15 @@ impl Tile {
     ///
     /// * `raster` - `Raster` used for the conversion.
     pub fn to_window(&self, raster: &Raster) -> Result<(Window, bool), MapEngineError> {
-        let (geo, src_ref_code, src_spatial_units) = if raster.settings.is_some() {
-            let settings = raster.settings.as_ref().unwrap();
-            let spatial_ref_code = settings.spatial_ref_code.unwrap();
-            let spatial_units = settings.spatial_units.as_ref().unwrap();
-            let geo = settings.geotransform.as_ref().unwrap();
-            (geo.clone(), spatial_ref_code as u32, spatial_units.clone())
-        } else {
-            let src = Dataset::open(&raster.path)?;
-            let geo = src.geo_transform()?;
-            let geo = GeoTransform::from_gdal(&geo);
-            let spatial_ref = src.spatial_ref()?;
+        let src = Dataset::open(&raster.path)?;
+        let geo = src.geo_transform()?;
+        let geo = GeoTransform::from_gdal(&geo);
+        let spatial_ref = src.spatial_ref()?;
 
-            let src_ref_code = spatial_ref.auth_code().unwrap_or(3857) as u32;
-            let src_spatial_units = spatial_ref
-                .linear_units_name()
-                .unwrap_or_else(|_| "metre".to_string());
-            (geo, src_ref_code, src_spatial_units)
-        };
+        let src_ref_code = spatial_ref.auth_code().unwrap_or(3857) as u32;
+        let src_spatial_units = spatial_ref
+            .linear_units_name()
+            .unwrap_or_else(|_| "metre".to_string());
 
         let wgs84_crs = gdal::spatial_ref::SpatialRef::from_epsg(4326).unwrap();
         let src_crs = SpatialRef::from_epsg(src_ref_code)?;

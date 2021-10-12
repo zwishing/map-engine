@@ -3,7 +3,7 @@
 // Potentialy use this data: https://github.com/matplotlib/matplotlib/blob/c06e8709dde6504d396349c0c80ef019c88c3927/lib/matplotlib/_cm_listed.py
 use crate::{
     colour::{Colour, RgbaComponents},
-    server::mapsettings::Style,
+    style::Style,
 };
 use ndarray::Array;
 use palette::{
@@ -362,8 +362,8 @@ mod tests {
     test_cmap!(test_viridis, viridis, VIRIDIS7);
     test_cmap!(test_inferno, inferno, INFERNO7);
 
-    #[async_std::test]
-    async fn test_colour_definition_is_deserialized() {
+    #[test]
+    fn test_colour_definition_is_deserialized() {
         let expected_col_def = ColourDefinition::Colours(vec![
             (1., 0., 0., 1.).into(),
             (0., 1., 0., 1.).into(),

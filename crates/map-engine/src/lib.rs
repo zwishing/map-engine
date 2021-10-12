@@ -1,5 +1,3 @@
-#[macro_use]
-extern crate log;
 extern crate lazy_static;
 
 #[cfg(test)]
@@ -12,9 +10,14 @@ pub mod errors;
 pub mod mercator;
 pub mod png;
 pub mod raster;
-pub mod server;
+pub mod style;
 pub mod tiles;
 pub mod windows;
 
 /// Maximum zoom level supported
 pub const MAXZOOMLEVEL: u32 = 32;
+
+/// Available tile formats to request.
+///
+/// At the moment, only PNG8 tiles are supported.
+pub const SUPPORTED_FORMATS: &[&str] = &["png"];

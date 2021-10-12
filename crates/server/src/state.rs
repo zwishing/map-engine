@@ -1,11 +1,9 @@
-use crate::{
-    affine::GeoTransform,
-    cmap::ColourDefinition,
-    errors::MapEngineError,
-    server::mapsettings::{MapSettings, Style},
+use crate::mapsettings::MapSettings;
+use gdal::Dataset;
+use map_engine::{
+    affine::GeoTransform, cmap::ColourDefinition, errors::MapEngineError, style::Style,
     windows::Window,
 };
-use gdal::Dataset;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
@@ -235,7 +233,7 @@ mod test {
 
     #[test]
     fn test_validate_no_data_values() {
-        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let path = Path::new("../map-engine/src/tests/data/chile_optimised.tif");
         let src = Dataset::open(path).unwrap();
 
         let mut mapsettings = MapSettings {

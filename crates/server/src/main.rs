@@ -27,13 +27,21 @@ that should be passed as a parameter when running the server:
 map_engine_server --config config_file.json
 ```
 */
+#[macro_use]
+extern crate log;
 extern crate clap;
 extern crate pretty_env_logger;
 
+#[cfg(test)]
+mod tests;
+
+mod endpoints;
+mod mapsettings;
+mod state;
+
+use crate::{endpoints::get_tile, state::State};
 use clap::{crate_authors, crate_name, crate_version, App, Arg};
 use dotenv::dotenv;
-use map_engine::server::endpoints::get_tile;
-use map_engine::server::state::State;
 use std::env;
 use tide::Server;
 

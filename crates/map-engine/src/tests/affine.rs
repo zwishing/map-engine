@@ -9,8 +9,8 @@ const GDAL_GEO: [f64; 6] = [
     -0.0008983152841195215,
 ];
 
-#[async_std::test]
-async fn geotransform_inv() {
+#[test]
+fn geotransform_inv() {
     let geo_transform = GeoTransform::from_gdal(&GDAL_GEO);
 
     let inv = geo_transform.inv().unwrap();
@@ -26,8 +26,8 @@ async fn geotransform_inv() {
     assert_eq!(inv, expected_inv);
 }
 
-#[async_std::test]
-async fn test_rowcol_and_xy() {
+#[test]
+fn test_rowcol_and_xy() {
     // TODO: This should be from_gdal
     let geo_transform = GeoTransform::new(&GDAL_GEO);
 
@@ -38,8 +38,8 @@ async fn test_rowcol_and_xy() {
     assert_eq!(geo_transform.rowcol(-78.0, -23.0).unwrap(), (23917, 1));
 }
 
-#[async_std::test]
-async fn test_translation_scale_shear() {
+#[test]
+fn test_translation_scale_shear() {
     let trans = GeoTransform::translation(-75.71809698315035, -17.504571626353);
     let scale = GeoTransform::scale(0.0008983152841195215, -0.0008983152841195215);
     let shear = GeoTransform::shear(0.0, 0.0);

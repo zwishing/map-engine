@@ -1,14 +1,7 @@
 use crate::{
-    affine::GeoTransform,
-    png::empty_png,
-    server::{
-        endpoints::get_tile,
-        mapsettings::{MapSettings, Style},
-        state::State,
-    },
-    tests::test_helpers::create_config,
-    windows::Window,
+    endpoints::get_tile, mapsettings::MapSettings, state::State, tests::test_helpers::create_config,
 };
+use map_engine::{affine::GeoTransform, png::empty_png, style::Style, windows::Window};
 use std::io::Write;
 use tempfile::NamedTempFile;
 use tide::http::{mime, StatusCode};
@@ -19,7 +12,7 @@ async fn test_init_state_succeeds() {
     let conf_path = create_config(None, true);
     let expected = MapSettings {
         extent: Some(Window::new(0, 0, 512, 512)),
-        path: "src/tests/data/chile_optimised.tif".to_string(),
+        path: "../map-engine/src/tests/data/chile_optimised.tif".to_string(),
         name: "chile_optimised".to_string(),
         geotransform: Some(GeoTransform::new(&[
             152.8740565703525,
@@ -94,7 +87,7 @@ async fn test_get_mbtile() {
 [
   {
     "name": "mbtile",
-    "path": "src/tests/data/chile_optimised.mbtiles"
+    "path": "../map-engine/src/tests/data/chile_optimised.mbtiles"
   }
 ]
 "#;
