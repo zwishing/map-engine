@@ -29,8 +29,6 @@ map_engine_server --config config_file.json
 */
 #[macro_use]
 extern crate log;
-extern crate clap;
-extern crate pretty_env_logger;
 
 #[cfg(test)]
 mod tests;

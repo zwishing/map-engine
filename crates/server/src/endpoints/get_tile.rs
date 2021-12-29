@@ -10,17 +10,11 @@ use tide::{http::mime, Request, Response, StatusCode};
 
 /// Generate a tile given a XYZ URL.
 pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> {
-    let map_name = req.param("map_name")?;
-    let z: u32 = req.param("z")?.parse()?;
-    let x: u32 = req.param("x")?.parse()?;
-    let mut y_ext = req.param("y")?.split('.');
-    let y: u32 = y_ext.next().unwrap().parse()?;
-    let ext = y_ext.next().unwrap_or("png");
+    let (map_name, z, x, y, ext) = get_params(&req).await?;
     let mut tile = Tile::new(x, y, z);
     if let Err(e) = tile.set_extension(ext) {
         return Ok(Response::builder(StatusCode::NotImplemented).body(e.to_string()));
-    }
-
+    };
     let req_map = req.state().get_map(map_name);
     if let Err(e) = req_map {
         return Ok(Response::builder(StatusCode::NotFound).body(e.to_string()));
@@ -57,4 +51,14 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
         .content_type(mime::PNG)
         .body(styled.into_png().expect("Could not create PNG"));
     Ok(response)
+}
+
+pub async fn get_params(req: &Request<State>) -> tide::Result<(&str, u32, u32, u32, &str)> {
+    let map_name = req.param("map_name")?;
+    let z: u32 = req.param("z")?.parse()?;
+    let x: u32 = req.param("x")?.parse()?;
+    let mut y_ext = req.param("y")?.split('.');
+    let y: u32 = y_ext.next().unwrap().parse()?;
+    let ext = y_ext.next().unwrap_or("png");
+    Ok((map_name, z, x, y, ext))
 }
