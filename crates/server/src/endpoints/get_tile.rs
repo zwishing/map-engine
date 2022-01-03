@@ -1,11 +1,6 @@
 use crate::state::State;
-use map_engine::{
-    png::EMPTY_PNG,
-    raster::{Raster, RawPixels},
-    tiles::Tile,
-};
+use map_engine::{png::EMPTY_PNG, raster::RawPixels, tiles::Tile};
 use std::convert::Into;
-use std::path::PathBuf;
 use tide::{http::mime, Request, Response, StatusCode};
 
 /// Generate a tile given a XYZ URL.
@@ -19,12 +14,13 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
     if let Err(e) = req_map {
         return Ok(Response::builder(StatusCode::NotFound).body(e.to_string()));
     };
-    let req_map = &req_map.unwrap();
 
-    let raster = Raster::new(PathBuf::from(&req_map.path));
-    // TODO: Avoid reading the raster
-    let (win, _) = tile.to_window(&raster)?;
-    if !win.intersects(&req_map.extent.unwrap()) {
+    // We already checked if the map exists, so it should be ok to unwrap
+    let req_map = &req_map.unwrap();
+    let raster = req.state().get_raster(map_name).unwrap();
+    let style_gradient = req.state().get_style(map_name).unwrap();
+
+    if !raster.intersects(&tile)? {
         info!(
             "{:?} does not intersect {}. Returning empty {}",
             tile, map_name, ext
@@ -36,7 +32,6 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
 
     info!("Processing {:?} ({:?}) for {:?}", tile, ext, map_name);
 
-    let style_gradient = req_map.to_composite();
     let bands = req_map.get_bands();
     let no_data_value = req_map.get_no_data_values();
     let style_no_data_value = bands

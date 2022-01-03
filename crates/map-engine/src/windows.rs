@@ -65,7 +65,7 @@ impl Window {
 
         let (left, bottom) = geo * (col_min, row_max);
         let (right, top) = geo * (col_max, row_min);
-        (left, bottom, right, top)
+        (left, top, right, bottom)
     }
 
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
@@ -147,9 +147,7 @@ fn intersection2(w0: Window, w1: Window) -> Window {
 ///
 /// * `windows` - Windows to intersect.
 pub fn intersection(windows: &[Window]) -> Option<Window> {
-    let windows = windows.to_vec();
-
-    match windows.into_iter().reduce(intersection2) {
+    match windows.iter().copied().reduce(intersection2) {
         None => None,
         Some(w) => {
             if w == Window::default() {

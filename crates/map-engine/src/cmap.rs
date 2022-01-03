@@ -84,11 +84,11 @@ pub enum ColourDefinition {
     RGB([f64; 3], [f64; 3]),
 }
 
+#[derive(Debug, Clone)]
 pub struct Composite {
     vmin: Option<Vec<f64>>,
     vmax: Option<Vec<f64>>,
-    #[allow(clippy::type_complexity)]
-    cmap_f: Option<Box<dyn Fn(Option<Vec<f64>>, Option<Vec<f64>>) -> GradientLinearRGBA>>,
+    gradient: Option<GradientLinearRGBA>,
     hashmap: Option<HashMap<isize, RgbaComponents>>,
     display: Option<String>,
     colour_definition: ColourDefinition,
@@ -96,11 +96,11 @@ pub struct Composite {
 
 impl Default for Composite {
     fn default() -> Self {
-        let closure = move |_: Option<Vec<f64>>, _: Option<Vec<f64>>| viridis(0.0, 1.0);
+        let grad: Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>> = viridis(0.0, 1.0);
         Self {
             vmin: Some(vec![0.0]),
             vmax: Some(vec![1.0]),
-            cmap_f: Some(Box::new(closure)),
+            gradient: Some(grad),
             hashmap: None,
             display: Some("Gradient".to_string()),
             colour_definition: ColourDefinition::Colours(vec![
@@ -112,7 +112,7 @@ impl Default for Composite {
 }
 
 impl std::fmt::Display for Composite {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::result::Result<(), std::fmt::Error> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> Result<(), std::fmt::Error> {
         write!(f, "{}", self.display.as_ref().unwrap_or(&"".to_string()))
     }
 }
@@ -123,7 +123,7 @@ impl Composite {
             vmin: Some(vmin.clone()),
             vmax: Some(vmax.clone()),
             display: Some("RGBComposite".to_string()),
-            cmap_f: None,
+            gradient: None,
             colour_definition: ColourDefinition::RGB(
                 vmin.try_into().unwrap_or_else(|v: Vec<_>| {
                     panic!("Expected a Vec of length {} but it was {}", 4, v.len())
@@ -141,27 +141,22 @@ impl Composite {
         vmax: f64,
         cmap_f: &'static dyn Fn(f64, f64) -> GradientLinearRGBA,
     ) -> Self {
-        let closure = move |min: Option<Vec<f64>>, max: Option<Vec<f64>>| {
-            cmap_f(min.unwrap()[0], max.unwrap()[0])
-        };
+        let grad = cmap_f(vmin, vmax);
         Self {
             vmin: Some(vec![vmin]),
             vmax: Some(vec![vmax]),
-            cmap_f: Some(Box::new(closure)),
+            gradient: Some(grad),
             display: Some("Gradient".to_string()),
             ..Default::default()
         }
     }
 
     pub fn new_custom_gradient(vmin: f64, vmax: f64, colours: Vec<RgbaComponents>) -> Self {
-        let cols = colours.clone();
-        let closure = move |min: Option<Vec<f64>>, max: Option<Vec<f64>>| {
-            make_gradient(min.unwrap()[0], max.unwrap()[0], &cols)
-        };
+        let grad = make_gradient(vmin, vmax, &colours);
         Self {
             vmin: Some(vec![vmin]),
             vmax: Some(vec![vmax]),
-            cmap_f: Some(Box::new(closure)),
+            gradient: Some(grad),
             display: Some("Gradient".to_string()),
             colour_definition: ColourDefinition::Colours(
                 colours.into_iter().map(Into::into).collect(),
@@ -171,11 +166,9 @@ impl Composite {
     }
 
     pub fn new_gradient_with_breaks(cols_and_breaks: Vec<(f64, RgbaComponents)>) -> Self {
-        let cols = cols_and_breaks.clone();
-        let closure =
-            move |_: Option<Vec<f64>>, _: Option<Vec<f64>>| make_gradient_with_breaks(&cols);
+        let grad = make_gradient_with_breaks(&cols_and_breaks);
         Self {
-            cmap_f: Some(Box::new(closure)),
+            gradient: Some(grad),
             display: Some("GradientWithBreaks".to_string()),
             colour_definition: ColourDefinition::ColoursAndBreaks(
                 cols_and_breaks
@@ -202,12 +195,15 @@ impl Composite {
             ..Default::default()
         }
     }
+
+    pub fn is_contiguous(&self) -> bool {
+        !matches!(self.colour_definition, ColourDefinition::RGB(_, _))
+    }
 }
 
 fn gradient_handle(comp: &Composite, values: &[f64], no_data_values: Option<&[f64]>) -> [u8; 4] {
-    let fun = comp.cmap_f.as_ref().unwrap();
-    let col: Alpha<Rgb<Linear<Srgb>, f64>, f64> =
-        fun(comp.vmin.clone(), comp.vmax.clone()).get(values[0]);
+    let grad = comp.gradient.as_ref().unwrap();
+    let col = grad.get(values[0]);
     let (r, g, b, a) = col.into_components();
     let a = if let Some(ndv) = no_data_values {
         assert!(

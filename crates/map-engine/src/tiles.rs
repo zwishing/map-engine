@@ -2,10 +2,7 @@ use crate::{
     affine::GeoTransform, errors::MapEngineError, raster::Raster, windows::Window, MAXZOOMLEVEL,
     SUPPORTED_FORMATS,
 };
-use gdal::{
-    spatial_ref::{CoordTransform, SpatialRef},
-    Dataset,
-};
+use gdal::spatial_ref::{CoordTransform, SpatialRef};
 use std::cmp;
 use std::f64::consts::PI;
 
@@ -86,6 +83,9 @@ impl Tile {
         (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg)
     }
 
+    /// Return the bounds (mercator x, y) of the tile
+    ///
+    /// The order of the output is (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg)
     pub fn bounds_xy(&self) -> (f64, f64, f64, f64) {
         let (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg) = self.bounds();
         let (min_x, max_y) = xy(min_lng_deg, max_lat_deg);
@@ -197,10 +197,8 @@ impl Tile {
     ///
     /// * `raster` - `Raster` used for the conversion.
     pub fn to_window(&self, raster: &Raster) -> Result<(Window, bool), MapEngineError> {
-        let src = Dataset::open(&raster.path)?;
-        let geo = src.geo_transform()?;
-        let geo = GeoTransform::from_gdal(&geo);
-        let spatial_ref = src.spatial_ref()?;
+        let geo = raster.geo();
+        let spatial_ref = raster.spatial_ref()?;
 
         let src_ref_code = spatial_ref.auth_code().unwrap_or(3857) as u32;
         let src_spatial_units = spatial_ref
@@ -225,7 +223,7 @@ impl Tile {
 
         let offset = get_vertices_offset(self.z, &src_spatial_units)?;
 
-        let row_cols = get_row_cols(&xs, &ys, &offset, &geo, &src_spatial_units);
+        let row_cols = get_row_cols(&xs, &ys, &offset, geo, &src_spatial_units);
 
         let is_skewed = (row_cols[0].0 != row_cols[1].0)
             || (row_cols[2].0 != row_cols[3].0 || (row_cols[0].1 != row_cols[3].1))

@@ -18,13 +18,41 @@ pub use pixels::{driver::MBTILES, RawPixels, StyledPixels};
 use std::cmp;
 use std::path::PathBuf;
 
+#[derive(Debug, Clone)]
 pub struct Raster {
     pub path: PathBuf,
+    geo: GeoTransform,
+    epsg_code: i32,
+    driver_name: String,
+    raster_count: isize,
+    raster_size: (usize, usize),
 }
 
 impl Raster {
-    pub fn new(path: PathBuf) -> Self {
-        Self { path }
+    pub fn new(path: PathBuf) -> Result<Self, MapEngineError> {
+        let src = Dataset::open(&path)?;
+        let geo = src.geo_transform()?;
+        let geo = GeoTransform::from_gdal(&geo);
+        Ok(Self {
+            path,
+            geo,
+            epsg_code: src.spatial_ref()?.auth_code()?,
+            driver_name: src.driver().short_name(),
+            raster_count: src.raster_count(),
+            raster_size: src.raster_size(),
+        })
+    }
+    pub fn from_src(path: PathBuf, src: &Dataset) -> Result<Self, MapEngineError> {
+        let geo = src.geo_transform()?;
+        let geo = GeoTransform::from_gdal(&geo);
+        Ok(Self {
+            path,
+            geo,
+            epsg_code: src.spatial_ref()?.auth_code()?,
+            driver_name: src.driver().short_name(),
+            raster_count: src.raster_count(),
+            raster_size: src.raster_size(),
+        })
     }
 
     /// Read a tile from raster file.
@@ -42,7 +70,7 @@ impl Raster {
     /// use std::path::PathBuf;
     ///
     /// let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    /// let raster = Raster::new(path);
+    /// let raster = Raster::new(path).unwrap();
     /// let tile = Tile::new(304, 624, 10);
     ///
     /// let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average)).unwrap();
@@ -59,17 +87,17 @@ impl Raster {
         P: ndarray::ScalarOperand,
     {
         let src = Dataset::open(&self.path)?;
-        let driver_name = src.driver().short_name();
+        let driver_name = self.driver_name();
         // let tile_size = TILE_SIZE as usize;
-        let geo = src.geo_transform()?;
-        let geo = GeoTransform::from_gdal(&geo);
+        let geo = self.geo();
         let (mut win, is_skewed) = tile.to_window(self)?;
 
+        let tile_bounds_xy = tile.bounds_xy();
         if is_skewed {
             win = win * 2f64.sqrt();
-        }
+        };
 
-        let all_bands: Vec<_> = (1..=src.raster_count()).collect();
+        let all_bands: Vec<_> = (1..=self.raster_count()).collect();
         let mut bands = bands.unwrap_or(&all_bands);
         if driver_name == MBTILES {
             bands = &all_bands;
@@ -80,7 +108,15 @@ impl Raster {
         for (out_idx, band_index) in bands.iter().enumerate() {
             let band = src.rasterband(*band_index)?;
 
-            let band_data = try_boundless(&src, &band, &win, &geo, tile, is_skewed, e_resample_alg);
+            let band_data = try_boundless(
+                &src,
+                &band,
+                &win,
+                geo,
+                tile_bounds_xy,
+                is_skewed,
+                e_resample_alg,
+            );
             let band_data = if let Some(d) = band_data {
                 d
             } else {
@@ -88,8 +124,8 @@ impl Raster {
                     &band,
                     &win,
                     // req_overview as f64,
-                    &geo,
-                    tile,
+                    geo,
+                    tile_bounds_xy,
                     is_skewed,
                     e_resample_alg,
                 )?
@@ -105,7 +141,33 @@ impl Raster {
             container_arr.swap_axes(0, 1);
             container_arr.swap_axes(1, 2);
         }
-        Ok(RawPixels::new(container_arr, &driver_name))
+        Ok(RawPixels::new(container_arr, driver_name))
+    }
+
+    pub fn geo(&self) -> &GeoTransform {
+        &self.geo
+    }
+
+    pub fn spatial_ref(&self) -> Result<SpatialRef, MapEngineError> {
+        Ok(SpatialRef::from_epsg(self.epsg_code as u32)?)
+    }
+
+    pub fn driver_name(&self) -> &str {
+        &self.driver_name
+    }
+
+    pub fn raster_count(&self) -> isize {
+        self.raster_count
+    }
+
+    pub fn raster_size(&self) -> (usize, usize) {
+        self.raster_size
+    }
+
+    pub fn intersects(&self, tile: &Tile) -> Result<bool, MapEngineError> {
+        let (raster_w, raster_h) = self.raster_size();
+        let raster_win = Window::new(0, 0, raster_w, raster_h);
+        Ok(intersection(&[raster_win, tile.to_window(self)?.0]).is_some())
     }
 }
 
@@ -123,8 +185,8 @@ where
     let height = shape[0];
     let width = shape[1];
 
-    // let driver = gdal::Driver::get("MEM")?;
-    let driver = gdal::Driver::get("GTiff")?;
+    let driver = gdal::Driver::get("MEM")?;
+    // let driver = gdal::Driver::get("GTiff")?;
 
     let mut dataset = driver
         .create_with_band_type::<N>(fname, height as isize, width as isize, count as isize)
@@ -176,7 +238,7 @@ fn read_and_reproject<N>(
     band: &RasterBand,
     win: &Window,
     geo: &GeoTransform,
-    tile: &Tile,
+    tile_bounds_xy: (f64, f64, f64, f64),
     e_resample_alg: Option<ResampleAlg>,
 ) -> Result<Array2<N>, MapEngineError>
 where
@@ -195,7 +257,7 @@ where
 
     let res_x = win_geo.geo[1];
     let res_y = win_geo.geo[5];
-    let (min_x, max_y, max_x, min_y) = tile.bounds_xy();
+    let (min_x, max_y, max_x, min_y) = tile_bounds_xy;
     let mercator_geo = &GeoTransform::new(&[min_x, res_x, 0.0, max_y, 0.0, res_y]);
     let dst_cols = ((max_x - min_x) / res_x) as usize;
     let dst_rows = ((max_y - min_y) / -res_y) as usize;
@@ -209,7 +271,7 @@ fn try_overview<N>(
     win: &Window,
     // factor: f64,
     geo: &GeoTransform,
-    tile: &Tile,
+    tile_bounds_xy: (f64, f64, f64, f64),
     is_skewed: bool,
     e_resample_alg: Option<ResampleAlg>,
 ) -> Result<Array2<N>, MapEngineError>
@@ -217,7 +279,7 @@ where
     N: GdalType + Copy + Num,
 {
     if is_skewed {
-        read_and_reproject(band, win, geo, tile, e_resample_alg)
+        read_and_reproject(band, win, geo, tile_bounds_xy, e_resample_alg)
     } else {
         band.read_as_array::<N>(
             // (new_win.col_off, new_win.row_off),
@@ -237,7 +299,7 @@ fn try_boundless<N>(
     band: &RasterBand,
     win: &Window,
     geo: &GeoTransform,
-    tile: &Tile,
+    tile_bounds_xy: (f64, f64, f64, f64),
     is_skewed: bool,
     e_resample_alg: Option<ResampleAlg>,
 ) -> Option<Array2<N>>
@@ -247,6 +309,18 @@ where
 {
     let (raster_w, raster_h) = src.raster_size();
     let raster_win = Window::new(0, 0, raster_w, raster_h);
+    let inter = intersection(&[raster_win, *win]);
+    if let Some(inter) = inter {
+        if (inter.height >= win.height || inter.width >= win.width)
+            && (win.col_off >= 0 && win.row_off >= 0)
+            && (win.row_off + win.height as isize) < raster_win.height as isize
+            && (win.col_off + win.width as isize) < raster_win.width as isize
+        {
+            // The image is larger than the tile. Return None to proceed normally (try_overview)
+            return None;
+        }
+    };
+
     let mut container_arr = match band.no_data_value() {
         None => Array2::<N>::zeros((TILE_SIZE, TILE_SIZE)),
         Some(val) => {
@@ -255,27 +329,18 @@ where
         }
     };
 
-    let inter = intersection(&[raster_win, *win]);
     if inter.is_none() {
         return Some(container_arr);
     };
 
     let inter = inter.unwrap();
-    if (inter.height >= win.height || inter.width >= win.width)
-        && (win.col_off >= 0 && win.row_off >= 0)
-        && (win.row_off + win.height as isize) < raster_win.height as isize
-        && (win.col_off + win.width as isize) < raster_win.width as isize
-    {
-        // The image is larger than the tile. Return None to proceed normally (try_overview)
-        return None;
-    }
     // The image is smaller than the tile
     let factor = (
         win.width as f64 / inter.width as f64,
         win.height as f64 / inter.height as f64,
     );
     let data = if is_skewed {
-        read_and_reproject(band, &inter, geo, tile, e_resample_alg)
+        read_and_reproject(band, &inter, geo, tile_bounds_xy, e_resample_alg)
     } else {
         let into_shape = (
             (TILE_SIZE as f64 / factor.0).floor() as usize,
@@ -331,17 +396,16 @@ mod test {
         let src = Dataset::open(path).unwrap();
         let geo = src.geo_transform().unwrap();
         let geo = GeoTransform::from_gdal(&geo);
-        let tile = Tile::new(38, 78, 7);
-        // let raster = Raster::new(path.to_path_buf());
         let band = src.rasterband(1).unwrap();
         // The whole image is 1/16 of the window size
         let win = Window::new(0, 0, 2048, 2048); // quad row=0,col=0
+        let tile_bounds_xy = win.bounds(&geo);
         let arr: Array2<f64> = try_boundless(
             &src,
             &band,
             &win,
             &geo,
-            &tile,
+            tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
         )
@@ -351,133 +415,213 @@ mod test {
             .into_shape((3, 3))
             .unwrap();
         assert_eq!(arr.slice(s![62..65, 62..65]), expected);
-        // let win = Window::new(-1024, -512, 2048, 2048); // quad row=1,col=2
-        // let arr: Array2<f64> =
-        //     try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
-        // assert_eq!(arr.shape(), &[256, 256]);
-        // assert_eq!(arr.slice(s![126..129, 190..193]), expected);
-        // // Read bottom-right 1/4 of the image
-        // let win = Window::new(256, 256, 2048, 2048);
-        // let arr: Array2<f64> =
-        //     try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
-        // assert_eq!(arr.shape(), &[256, 256]);
-        // let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
-        //     .into_shape((3, 3))
-        //     .unwrap();
-        // assert_eq!(arr.slice(s![30..33, 30..33]), expected);
-        // // Read bottom-left 1/4 of the image
-        // let win = Window::new(-1792, 256, 2048, 2048);
-        // let arr: Array2<f64> =
-        //     try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
-        // assert_eq!(arr.shape(), &[256, 256]);
-        // let expected = Array::from_iter([0., 4645., 4527., 0., 4706., 4297., 0., 0., 0.])
-        //     .into_shape((3, 3))
-        //     .unwrap();
-        // assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+        let win = Window::new(-1024, -512, 2048, 2048); // quad row=1,col=2
+        let tile_bounds_xy = win.bounds(&geo);
+        let arr: Array2<f64> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        )
+        .unwrap();
+        assert_eq!(arr.shape(), &[256, 256]);
+        assert_eq!(arr.slice(s![126..129, 190..193]), expected);
+        // Read bottom-right 1/4 of the image
+        let win = Window::new(256, 256, 2048, 2048);
+        let tile_bounds_xy = win.bounds(&geo);
+        let arr: Array2<f64> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        )
+        .unwrap();
+        assert_eq!(arr.shape(), &[256, 256]);
+        let expected = Array::from_iter([2251., 2242., 0., 2251., 2259., 0., 0., 0., 0.])
+            .into_shape((3, 3))
+            .unwrap();
+        assert_eq!(arr.slice(s![30..33, 30..33]), expected);
+        // Read bottom-left 1/4 of the image
+        let win = Window::new(-1792, 256, 2048, 2048);
+        let tile_bounds_xy = win.bounds(&geo);
+        let arr: Array2<f64> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        )
+        .unwrap();
+        assert_eq!(arr.shape(), &[256, 256]);
+        let expected = Array::from_iter([0., 4645., 4527., 0., 4706., 4297., 0., 0., 0.])
+            .into_shape((3, 3))
+            .unwrap();
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 
-        // // These tiles don't exist but they simulate some cases
-        // let win = Window::new(0, -512, 512, 512 * 2);
-        // let arr: Option<Array2<f64>> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average));
-        // assert!(arr.is_some());
+        // These tiles don't exist but they simulate some cases
+        let win = Window::new(0, -512, 512, 512 * 2);
+        let tile_bounds_xy = win.bounds(&geo);
+        let arr: Option<Array2<f64>> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        );
+        assert!(arr.is_some());
 
-        // let win = Window::new(0, 256, 512, 512 * 2);
-        // let arr: Option<Array2<f64>> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average));
-        // assert!(arr.is_some());
-        // }
-
-        // #[test]
-        // fn test_non_intersecting_returns_no_data_tile() {
-        // let path = Path::new("src/tests/data/categorical_optimised.tif");
-        // let src = Dataset::open(path).unwrap();
-        // let mut band = src.rasterband(1).unwrap();
-
-        // // A window with no intersecting area, should return an array of no_data_value
-        // let win = Window::new(2048, 2048, 4096, 4096);
-
-        // band.set_no_data_value(2f64).unwrap();
-        // // Setting the return type to `Array2<f32>` makes the generic algorithm
-        // // return the expected type.
-        // let arr: Array2<f32> = try_boundless(&src, &band, &win, None).unwrap();
-
-        // // Simulate an array of the same dimensions and values
-        // let expected: Array2<f32> = Array2::ones((256, 256)) * 2f32;
-        // assert_eq!(arr, expected);
-
-        // // TODO: what's the story here? what do we want to achieve?
-        // // let _arr2 = arr.mapv(|v| {
-        // //     v.to_u8()
-        // //         .unwrap_or(band.no_data_value().unwrap_or(0.0) as u8)
-        // // });
+        let win = Window::new(0, 256, 512, 512 * 2);
+        let tile_bounds_xy = win.bounds(&geo);
+        let arr: Option<Array2<f64>> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        );
+        assert!(arr.is_some());
     }
 
-    //     #[test]
-    //     fn test_generic_function_returns_expected_type() {
-    //         let path = Path::new("src/tests/data/chile_optimised.tif");
-    //         let src = Dataset::open(path).unwrap();
-    //         let band = src.rasterband(1).unwrap();
-    //         let win = Window::new(-1792, 256, 2048, 2048);
+    #[test]
+    fn test_non_intersecting_returns_no_data_tile() {
+        let path = Path::new("src/tests/data/categorical_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+        let geo = src.geo_transform().unwrap();
+        let geo = GeoTransform::from_gdal(&geo);
+        let mut band = src.rasterband(1).unwrap();
 
-    //         let arr: Array2<f32> =
-    //             try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+        // A window with no intersecting area, should return an array of no_data_value
+        let win = Window::new(2048, 2048, 4096, 4096);
+        let tile_bounds_xy = win.bounds(&geo);
 
-    //         // Return types should be f32
-    //         let expected = Array::from_iter([
-    //             0.0f32, 4645.0f32, 4527.0f32, 0.0f32, 4706.0f32, 4297.0f32, 0.0f32, 0.0f32, 0.0f32,
-    //         ])
-    //         .into_shape((3, 3))
-    //         .unwrap();
-    //         assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+        band.set_no_data_value(2f64).unwrap();
+        // Setting the return type to `Array2<f32>` makes the generic algorithm
+        // return the expected type.
+        let arr: Array2<f32> =
+            try_boundless(&src, &band, &win, &geo, tile_bounds_xy, false, None).unwrap();
 
-    //         let arr: Array2<u32> =
-    //             try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+        // Simulate an array of the same dimensions and values
+        let expected: Array2<f32> = Array2::ones((256, 256)) * 2f32;
+        assert_eq!(arr, expected);
 
-    //         // Return types should be u32
-    //         let expected = Array::from_iter([
-    //             0u32, 4645u32, 4527u32, 0u32, 4706u32, 4297u32, 0u32, 0u32, 0u32,
-    //         ])
-    //         .into_shape((3, 3))
-    //         .unwrap();
-    //         assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+        // TODO: what's the story here? what do we want to achieve?
+        // let _arr2 = arr.mapv(|v| {
+        //     v.to_u8()
+        //         .unwrap_or(band.no_data_value().unwrap_or(0.0) as u8)
+        // });
+    }
 
-    //         // Following code does not compile!, type annotations are needed!
-    //         // let arr: Array2<_> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
-    //     }
+    #[test]
+    fn test_generic_function_returns_expected_type() {
+        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+        let geo = src.geo_transform().unwrap();
+        let geo = GeoTransform::from_gdal(&geo);
+        let band = src.rasterband(1).unwrap();
+        let win = Window::new(-1792, 256, 2048, 2048);
+        let tile_bounds_xy = win.bounds(&geo);
 
-    //     #[test]
-    //     fn test_band_type_does_not_fit_in_resulting_type() {
-    //         let path = Path::new("src/tests/data/chile_optimised.tif");
-    //         let src = Dataset::open(path).unwrap();
-    //         let band = src.rasterband(1).unwrap();
-    //         let win = Window::new(-1792, 256, 2048, 2048);
+        let arr: Array2<f32> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        )
+        .unwrap();
 
-    //         let arr: Array2<u8> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+        // Return types should be f32
+        let expected = Array::from_iter([
+            0.0f32, 4645.0f32, 4527.0f32, 0.0f32, 4706.0f32, 4297.0f32, 0.0f32, 0.0f32, 0.0f32,
+        ])
+        .into_shape((3, 3))
+        .unwrap();
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 
-    //         // Return types should be u8
-    //         // Using the `as` operator, and because particular u32 values do not fit in u8 they are
-    //         // made whatever the amount of bytes from the smalles type represent.
-    //         let expected = Array::from_iter([0u8, 255u8, 255u8, 0u8, 255u8, 255u8, 0u8, 0u8, 0u8])
-    //             .into_shape((3, 3))
-    //             .unwrap();
+        let arr: Array2<u32> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        )
+        .unwrap();
 
-    //         // values not fitting in u8 will be made std::u8::MAX
-    //         assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+        // Return types should be u32
+        let expected = Array::from_iter([
+            0u32, 4645u32, 4527u32, 0u32, 4706u32, 4297u32, 0u32, 0u32, 0u32,
+        ])
+        .into_shape((3, 3))
+        .unwrap();
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
 
-    //         // and not "<big-value><big-type> as <small-type>"
-    //         // returns any value, not necessarily <small-type>::MAX
-    //         let not_expected = Array::from_iter([
-    //             0u8,
-    //             4645u32 as u8,
-    //             4527u32 as u8,
-    //             0u8,
-    //             4706u32 as u8,
-    //             4297u32 as u8,
-    //             0u8,
-    //             0u8,
-    //             0u8,
-    //         ])
-    //         .into_shape((3, 3))
-    //         .unwrap();
+        // Following code does not compile!, type annotations are needed!
+        // let arr: Array2<_> = try_boundless(&src, &band, &win, Some(ResampleAlg::Average)).unwrap();
+    }
 
-    //         assert_ne!(arr.slice(s![30..33, 223..226]), not_expected);
-    //     }
+    #[test]
+    fn test_band_type_does_not_fit_in_resulting_type() {
+        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let src = Dataset::open(path).unwrap();
+        let geo = src.geo_transform().unwrap();
+        let geo = GeoTransform::from_gdal(&geo);
+        let band = src.rasterband(1).unwrap();
+        let win = Window::new(-1792, 256, 2048, 2048);
+        let tile_bounds_xy = win.bounds(&geo);
+
+        let arr: Array2<u8> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            tile_bounds_xy,
+            false,
+            Some(ResampleAlg::Average),
+        )
+        .unwrap();
+
+        // Return types should be u8
+        // Using the `as` operator, and because particular u32 values do not fit in u8 they are
+        // made whatever the amount of bytes from the smalles type represent.
+        let expected = Array::from_iter([0u8, 255, 255, 0, 255, 255, 0, 0, 0])
+            .into_shape((3, 3))
+            .unwrap();
+
+        // values not fitting in u8 will be made std::u8::MAX
+        assert_eq!(arr.slice(s![30..33, 223..226]), expected);
+
+        // and not "<big-value><big-type> as <small-type>"
+        // returns any value, not necessarily <small-type>::MAX
+        let not_expected = Array::from_iter([
+            0u8,
+            4645u32 as u8,
+            4527u32 as u8,
+            0u8,
+            4706u32 as u8,
+            4297u32 as u8,
+            0u8,
+            0u8,
+            0u8,
+        ])
+        .into_shape((3, 3))
+        .unwrap();
+
+        assert_ne!(arr.slice(s![30..33, 223..226]), not_expected);
+    }
 }

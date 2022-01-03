@@ -1,7 +1,10 @@
 use crate::mapsettings::MapSettings;
 use gdal::Dataset;
 use map_engine::{
-    affine::GeoTransform, cmap::ColourDefinition, errors::MapEngineError, style::Style,
+    cmap::{ColourDefinition, Composite},
+    errors::MapEngineError,
+    raster::Raster,
+    style::Style,
     windows::Window,
 };
 use std::collections::HashMap;
@@ -14,6 +17,8 @@ use std::path::Path;
 pub struct State {
     /// Settings for the served maps
     pub maps: HashMap<String, MapSettings>,
+    pub rasters: HashMap<String, Raster>,
+    pub styles: HashMap<String, Composite>,
 }
 
 impl State {
@@ -108,6 +113,8 @@ impl State {
 
     fn init_state(settings: Vec<MapSettings>) -> Result<Self, MapEngineError> {
         let mut maps = HashMap::new();
+        let mut rasters = HashMap::new();
+        let mut styles = HashMap::new();
         for mut map in settings.into_iter() {
             let path = Path::new(&map.path);
             let src = Dataset::open(path)?;
@@ -118,23 +125,34 @@ impl State {
             };
             map.driver_name = Some(src.driver().short_name());
 
-            let geo = src.geo_transform().unwrap();
-            let geo = GeoTransform::from_gdal(&geo);
-            map.geotransform = Some(geo);
+            let raster = Raster::from_src(path.to_path_buf(), &src)?;
 
-            let spatial_ref_code = src.spatial_ref()?.auth_code()?;
+            let geo = raster.geo();
+            map.geotransform = Some(geo.clone());
+
+            let spatial_ref = raster.spatial_ref()?;
+            let spatial_ref_code = spatial_ref.auth_code()?;
             map.spatial_ref_code = Some(spatial_ref_code as i32);
-            let spatial_units = src.spatial_ref()?.linear_units_name()?;
+            let spatial_units = spatial_ref.linear_units_name()?;
             map.spatial_units = Some(spatial_units);
 
             State::validate_no_data_values(&src, &mut map)?;
             State::validate_bands(&map)?;
 
             State::fill_style(&mut map)?;
-            maps.insert(map.name.clone(), map);
+
+            let name = map.name.clone();
+            let style_gradient = map.to_composite();
+            styles.insert(name.clone(), style_gradient);
+            maps.insert(name.clone(), map);
+            rasters.insert(name.clone(), raster);
         }
 
-        Ok(State { maps })
+        Ok(State {
+            maps,
+            rasters,
+            styles,
+        })
     }
 
     pub fn get_map(&self, map_name: &str) -> Result<MapSettings, MapEngineError> {
@@ -147,6 +165,36 @@ impl State {
         } else {
             return Err(MapEngineError::Msg(format!(
                 "The map {:?} does not exist",
+                map_name
+            )));
+        }
+    }
+
+    pub fn get_raster(&self, map_name: &str) -> Result<Raster, MapEngineError> {
+        if self.maps.contains_key(map_name) {
+            Ok(self
+                .rasters
+                .get(map_name)
+                .expect("State does not contain the raster")
+                .clone())
+        } else {
+            return Err(MapEngineError::Msg(format!(
+                "The raster {:?} does not exist",
+                map_name
+            )));
+        }
+    }
+
+    pub fn get_style(&self, map_name: &str) -> Result<Composite, MapEngineError> {
+        if self.maps.contains_key(map_name) {
+            Ok(self
+                .styles
+                .get(map_name)
+                .expect("State does not contain the style")
+                .clone())
+        } else {
+            return Err(MapEngineError::Msg(format!(
+                "The style {:?} does not exist",
                 map_name
             )));
         }

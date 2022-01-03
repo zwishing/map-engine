@@ -65,11 +65,12 @@ where
 
 pub struct StyledPixels {
     data: Array3<u8>,
+    driver: driver::Driver,
 }
 
 impl StyledPixels {
-    pub fn new(data: Array3<u8>) -> Self {
-        Self { data }
+    pub fn new(data: Array3<u8>, driver: driver::Driver) -> Self {
+        Self { data, driver }
     }
 
     pub fn into_png(self) -> Result<Vec<u8>, MapEngineError> {
@@ -80,11 +81,14 @@ impl StyledPixels {
             encoder.set_color(png::ColorType::RGBA);
             encoder.set_depth(png::BitDepth::Eight);
             let mut writer = encoder.write_header()?;
-            let it = self.data.into_iter();
-            let data = Array::from_iter(it).to_vec();
-            writer.write_image_data(&data[..])?;
+            match self.driver {
+                driver::Driver::Generic => writer.write_image_data(&self.data.into_raw_vec())?,
+                driver::Driver::Mbtile => {
+                    writer.write_image_data(&self.data.into_iter().collect::<Vec<u8>>()[..])?
+                }
+            }
         }
-        w.flush().unwrap();
+        w.flush()?;
         drop(w);
         Ok(buffer)
     }
@@ -114,16 +118,23 @@ impl StyledPixels {
 
 impl Default for StyledPixels {
     fn default() -> Self {
-        Self::new(Array::zeros((4, TILE_SIZE, TILE_SIZE)))
+        Self::new(
+            Array::zeros((4, TILE_SIZE, TILE_SIZE)),
+            driver::Driver::Generic,
+        )
     }
 }
 
-pub mod driver {
+pub(crate) mod driver {
     use super::*;
 
     pub struct Mbtile;
     pub struct Generic;
     pub const MBTILES: &str = "MBTiles";
+    pub enum Driver {
+        Mbtile,
+        Generic,
+    }
 
     pub trait Style<P>
     where
@@ -149,21 +160,26 @@ pub mod driver {
             cmap: Composite,
             no_data_values: Vec<f64>,
         ) -> Result<StyledPixels, MapEngineError> {
-            let arr_f64: Array3<f64> = raw.data.mapv(|v| {
-                v.to_f64()
-                    // .ok_or(MapEngineError::Msg("Cannot cast to f64".to_string()))
-                    .unwrap_or_else(|| panic!("Cannot cast to f64"))
-            });
-            let arr = Array::from_iter(
+            let arr_f64 = unsafe { raw.data.raw_view().cast::<f64>().deref_into_view() };
+            let v = if cmap.is_contiguous() {
+                arr_f64
+                    .lanes(Axis(0))
+                    .into_iter()
+                    .map(|v| cmap.get(v.as_slice().unwrap(), Some(&no_data_values)))
+                    .flatten()
+                    .collect()
+            } else {
                 arr_f64
                     .lanes(Axis(0))
                     .into_iter()
                     .map(|v| cmap.get(&v.to_vec(), Some(&no_data_values)))
-                    .into_iter()
-                    .flatten(),
-            )
-            .into_shape((raw.data.shape()[1], raw.data.shape()[2], 4))?;
-            Ok(StyledPixels::new(arr))
+                    .flatten()
+                    .collect()
+            };
+            let arr = unsafe {
+                Array::from_shape_vec_unchecked((raw.data.shape()[1], raw.data.shape()[2], 4), v)
+            };
+            Ok(StyledPixels::new(arr, driver::Driver::Generic))
         }
     }
 
@@ -181,6 +197,7 @@ pub mod driver {
             Ok(StyledPixels::new(
                 // TODO: Cast directly to u8 using unsafe rust
                 raw.data.mapv(|v| v.to_u8().expect("Cannot parse to u8")),
+                driver::Driver::Mbtile,
             ))
         }
     }
@@ -204,7 +221,7 @@ mod test {
         let no_data_value = band.no_data_value().unwrap_or(0.0);
         let (vmin, vmax) = (0.0, 27412.0); // Extracted from raster
 
-        let raster = Raster::new(path);
+        let raster = Raster::new(path).unwrap();
         let tile = Tile::new(304, 624, 10);
         let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
         let styled = arr
