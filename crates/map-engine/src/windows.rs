@@ -68,6 +68,26 @@ impl Window {
         (left, top, right, bottom)
     }
 
+    pub fn bounds_lat_long(
+        &self,
+        spatial_ref_code: i32,
+        geo: &GeoTransform,
+    ) -> (f64, f64, f64, f64) {
+        let spatial_ref =
+            gdal::spatial_ref::SpatialRef::from_epsg(spatial_ref_code as u32).unwrap();
+        let wgs84_crs = gdal::spatial_ref::SpatialRef::from_epsg(4326).unwrap();
+        let vertex_trans =
+            gdal::spatial_ref::CoordTransform::new(&spatial_ref, &wgs84_crs).unwrap();
+        let (left, top, right, bottom) = self.bounds(geo);
+        let mut xs = [left, right];
+        let mut ys = [top, bottom];
+        let mut zs = [0.0f64; 2];
+        vertex_trans
+            .transform_coords(&mut xs, &mut ys, &mut zs)
+            .unwrap();
+        (xs[0], ys[0], xs[1], ys[1])
+    }
+
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
     // pub fn from_bounds(
     //     self,

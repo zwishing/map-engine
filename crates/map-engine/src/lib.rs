@@ -7,6 +7,7 @@ pub mod affine;
 pub mod cmap;
 pub mod colour;
 pub mod errors;
+pub mod gdal;
 pub mod mercator;
 pub mod png;
 pub mod raster;

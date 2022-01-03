@@ -1,8 +1,8 @@
 use crate::mapsettings::MapSettings;
-use gdal::Dataset;
 use map_engine::{
     cmap::{ColourDefinition, Composite},
     errors::MapEngineError,
+    gdal::Dataset,
     raster::Raster,
     style::Style,
     windows::Window,

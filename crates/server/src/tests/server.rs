@@ -1,5 +1,9 @@
 use crate::{
-    endpoints::get_tile, mapsettings::MapSettings, state::State, tests::test_helpers::create_config,
+    endpoints::{get_tile, preview},
+    favicon,
+    mapsettings::MapSettings,
+    state::State,
+    tests::test_helpers::create_config,
 };
 use map_engine::{affine::GeoTransform, png::empty_png, style::Style, windows::Window};
 use std::io::Write;
@@ -45,6 +49,7 @@ async fn test_init_state_fails() {
 async fn test_get_tile() {
     let conf_path = create_config(None, false);
     let state = State::from_file(&conf_path).unwrap();
+    std::fs::remove_file(conf_path).unwrap();
     let mut app = tide::with_state(state);
 
     app.at("/:map_name/:z/:x/:y").get(get_tile);
@@ -77,8 +82,6 @@ async fn test_get_tile() {
     assert_eq!(response.content_type(), Some(mime::PNG));
     let png_data = response.body_bytes().await.unwrap();
     assert_ne!(png_data, empty);
-
-    std::fs::remove_file(conf_path).unwrap();
 }
 
 #[async_std::test]
@@ -93,6 +96,7 @@ async fn test_get_mbtile() {
 "#;
     let conf_path = create_config(Some(content), false);
     let state = State::from_file(&conf_path).unwrap();
+    std::fs::remove_file(conf_path).unwrap();
     let mut app = tide::with_state(state);
 
     app.at("/:map_name/:z/:x/:y").get(get_tile);
@@ -112,6 +116,44 @@ async fn test_get_mbtile() {
     let png_data = response.body_bytes().await.unwrap();
     let empty = empty_png().unwrap();
     assert_ne!(png_data, empty);
+}
 
+#[async_std::test]
+async fn test_preview() {
+    let conf_path = create_config(None, false);
+    let state = State::from_file(&conf_path).unwrap();
     std::fs::remove_file(conf_path).unwrap();
+    let mut app = tide::with_state(state);
+
+    app.at("/:map_name").get(preview);
+
+    let mut response = app.get("/missing").await.unwrap();
+    assert_eq!(response.status(), StatusCode::NotFound);
+    assert_eq!(
+        response.body_string().await.unwrap(),
+        "The map \"missing\" does not exist"
+    );
+
+    // Ok
+    let mut response = app.get("/chile_optimised").await.unwrap();
+    assert_eq!(response.status(), StatusCode::Ok);
+    assert_eq!(response.content_type(), Some(mime::HTML));
+    let html_data = response.body_string().await.unwrap();
+
+    assert!(html_data.contains(
+        "[[-36.597889133177326,-73.12500000037612],[-37.1603165468431,-72.42187500037613]]"
+    ));
+    assert!(html_data.contains("true&&L.tileLayer"));
+    assert!(html_data.contains("chile_optimised/{z}"));
+}
+
+#[async_std::test]
+async fn test_favicon() {
+    let conf_path = create_config(None, true);
+    let state = State::from_file(&conf_path).unwrap();
+    let mut app = tide::with_state(state);
+    app.at("/favicon.ico").get(favicon);
+
+    let response = app.get("/favicon.ico").await.unwrap();
+    assert_eq!(response.status(), StatusCode::NotFound);
 }

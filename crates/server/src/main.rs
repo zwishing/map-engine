@@ -37,11 +37,14 @@ mod endpoints;
 mod mapsettings;
 mod state;
 
-use crate::{endpoints::get_tile, state::State};
+use crate::{
+    endpoints::{get_tile, preview},
+    state::State,
+};
 use clap::{crate_authors, crate_name, crate_version, App, Arg};
 use dotenv::dotenv;
 use std::env;
-use tide::Server;
+use tide::{Request, Response, Server, StatusCode};
 
 #[async_std::main]
 async fn main() -> tide::Result<()> {
@@ -77,6 +80,14 @@ async fn create_app(conf_path: &str) -> Server<State> {
     let state = State::from_file(conf_path).unwrap();
     let mut app = tide::with_state(state);
 
+    app.at("/favicon.ico").get(favicon);
+    app.at("/:map_name").get(preview);
+    app.at("/:map_name/").get(preview);
     app.at("/:map_name/:z/:x/:y").get(get_tile);
+
     app
+}
+
+async fn favicon(_: Request<State>) -> tide::Result<impl Into<Response>> {
+    Ok(Response::builder(StatusCode::NotFound))
 }
