@@ -90,6 +90,7 @@ impl Raster {
         let driver_name = self.driver_name();
         // let tile_size = TILE_SIZE as usize;
         let geo = self.geo();
+        let epsg_code = self.epsg_code;
         let (mut win, is_skewed) = tile.to_window(self)?;
 
         let tile_bounds_xy = tile.bounds_xy();
@@ -113,6 +114,7 @@ impl Raster {
                 &band,
                 &win,
                 geo,
+                epsg_code,
                 tile_bounds_xy,
                 is_skewed,
                 e_resample_alg,
@@ -125,6 +127,7 @@ impl Raster {
                     &win,
                     // req_overview as f64,
                     geo,
+                    epsg_code,
                     tile_bounds_xy,
                     is_skewed,
                     e_resample_alg,
@@ -238,6 +241,7 @@ fn read_and_reproject<N>(
     band: &RasterBand,
     win: &Window,
     geo: &GeoTransform,
+    epsg_code: i32,
     tile_bounds_xy: (f64, f64, f64, f64),
     e_resample_alg: Option<ResampleAlg>,
 ) -> Result<Array2<N>, MapEngineError>
@@ -263,7 +267,7 @@ where
     let dst_rows = ((max_y - min_y) / -res_y) as usize;
     let dst_shape = (dst_cols, dst_rows);
     let dst_arr = Array2::<N>::zeros(dst_shape);
-    reproject(arr, &win_geo, 32718, dst_arr, mercator_geo, 3857)
+    reproject(arr, &win_geo, epsg_code, dst_arr, mercator_geo, 3857)
 }
 
 fn try_overview<N>(
@@ -271,6 +275,7 @@ fn try_overview<N>(
     win: &Window,
     // factor: f64,
     geo: &GeoTransform,
+    epsg_code: i32,
     tile_bounds_xy: (f64, f64, f64, f64),
     is_skewed: bool,
     e_resample_alg: Option<ResampleAlg>,
@@ -279,7 +284,7 @@ where
     N: GdalType + Copy + Num,
 {
     if is_skewed {
-        read_and_reproject(band, win, geo, tile_bounds_xy, e_resample_alg)
+        read_and_reproject(band, win, geo, epsg_code, tile_bounds_xy, e_resample_alg)
     } else {
         band.read_as_array::<N>(
             // (new_win.col_off, new_win.row_off),
@@ -294,11 +299,13 @@ where
 }
 
 // Read pixels within a Window
+#[allow(clippy::too_many_arguments)]
 fn try_boundless<N>(
     src: &Dataset,
     band: &RasterBand,
     win: &Window,
     geo: &GeoTransform,
+    epsg_code: i32,
     tile_bounds_xy: (f64, f64, f64, f64),
     is_skewed: bool,
     e_resample_alg: Option<ResampleAlg>,
@@ -340,7 +347,7 @@ where
         win.height as f64 / inter.height as f64,
     );
     let data = if is_skewed {
-        read_and_reproject(band, &inter, geo, tile_bounds_xy, e_resample_alg)
+        read_and_reproject(band, &inter, geo, epsg_code, tile_bounds_xy, e_resample_alg)
     } else {
         let into_shape = (
             (TILE_SIZE as f64 / factor.0).floor() as usize,
@@ -394,6 +401,7 @@ mod test {
     fn test_try_boundless() {
         let path = Path::new("src/tests/data/chile_optimised.tif");
         let src = Dataset::open(path).unwrap();
+        let epsg_code = src.spatial_ref().unwrap().auth_code().unwrap();
         let geo = src.geo_transform().unwrap();
         let geo = GeoTransform::from_gdal(&geo);
         let band = src.rasterband(1).unwrap();
@@ -405,6 +413,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -422,6 +431,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -437,6 +447,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -455,6 +466,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -474,6 +486,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -487,6 +500,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -498,6 +512,7 @@ mod test {
     fn test_non_intersecting_returns_no_data_tile() {
         let path = Path::new("src/tests/data/categorical_optimised.tif");
         let src = Dataset::open(path).unwrap();
+        let epsg_code = src.spatial_ref().unwrap().auth_code().unwrap();
         let geo = src.geo_transform().unwrap();
         let geo = GeoTransform::from_gdal(&geo);
         let mut band = src.rasterband(1).unwrap();
@@ -509,8 +524,17 @@ mod test {
         band.set_no_data_value(2f64).unwrap();
         // Setting the return type to `Array2<f32>` makes the generic algorithm
         // return the expected type.
-        let arr: Array2<f32> =
-            try_boundless(&src, &band, &win, &geo, tile_bounds_xy, false, None).unwrap();
+        let arr: Array2<f32> = try_boundless(
+            &src,
+            &band,
+            &win,
+            &geo,
+            epsg_code,
+            tile_bounds_xy,
+            false,
+            None,
+        )
+        .unwrap();
 
         // Simulate an array of the same dimensions and values
         let expected: Array2<f32> = Array2::ones((256, 256)) * 2f32;
@@ -527,6 +551,7 @@ mod test {
     fn test_generic_function_returns_expected_type() {
         let path = Path::new("src/tests/data/chile_optimised.tif");
         let src = Dataset::open(path).unwrap();
+        let epsg_code = src.spatial_ref().unwrap().auth_code().unwrap();
         let geo = src.geo_transform().unwrap();
         let geo = GeoTransform::from_gdal(&geo);
         let band = src.rasterband(1).unwrap();
@@ -538,6 +563,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -557,6 +583,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
@@ -579,6 +606,7 @@ mod test {
     fn test_band_type_does_not_fit_in_resulting_type() {
         let path = Path::new("src/tests/data/chile_optimised.tif");
         let src = Dataset::open(path).unwrap();
+        let epsg_code = src.spatial_ref().unwrap().auth_code().unwrap();
         let geo = src.geo_transform().unwrap();
         let geo = GeoTransform::from_gdal(&geo);
         let band = src.rasterband(1).unwrap();
@@ -590,6 +618,7 @@ mod test {
             &band,
             &win,
             &geo,
+            epsg_code,
             tile_bounds_xy,
             false,
             Some(ResampleAlg::Average),
