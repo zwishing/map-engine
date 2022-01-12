@@ -1,4 +1,4 @@
-image: registry.gitlab.com/spadarian/map_engine 
+image: registry.gitlab.com/spadarian/map-engine 
 
 
 default:

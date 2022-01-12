@@ -1,16 +1,44 @@
+//! Types and deserializer for colours.
+use palette::{
+    encoding::{Linear, Srgb},
+    rgb::Rgb,
+    Alpha,
+};
 use serde::{
     de::{self, SeqAccess, Unexpected, Visitor},
     Deserialize, Deserializer, Serialize,
 };
 use std::{convert::TryFrom, fmt, num::ParseIntError};
 
-pub type RgbaComponents = (f64, f64, f64, f64);
+pub(crate) type RgbaComponents = (f64, f64, f64, f64);
 type HexString = String;
 
+/// Colour representations.
+///
+/// We support different ways of creating colours:
+/// ```
+/// use map_engine::colour::Colour;
+/// use std::convert::TryFrom;
+/// # use map_engine::errors::MapEngineError;
+///
+/// # fn main() -> Result<(), MapEngineError> {
+/// // Using components in the range 0.0..=1.0
+/// Colour::Seq((1.0, 1.0, 1.0, 1.0));
+/// // Using components in the range 0..=255
+/// Colour::from((255, 255, 255, 255));
+/// // Using a hex string (we support multiple formats)
+/// Colour::try_from("FFFFFF")?; // We assume 100% opacity
+/// Colour::try_from("FFFFFFFF")?;
+/// Colour::try_from("#FFFFFFFF")?;
+/// Colour::try_from("#ffffffff")?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Colour {
     Seq(RgbaComponents),
+    /// Don't use this one directly. Prefer any of the `.from()` methods described above.
     Hex(HexString),
 }
 
@@ -130,8 +158,14 @@ impl From<Colour> for RgbaComponents {
             Colour::Seq(comp) => comp,
             // Colour::Hex(s) => decode_hex(&s).expect("Cannot convert hex colour"),
             // Is there any way of check this at compile time?
-            _ => panic!("Only use Color::Seq or any of the `into` options"),
+            Colour::Hex(str) => panic!("Prefer Colour::try_from({:?})", str),
         }
+    }
+}
+
+impl From<Alpha<Rgb<Linear<Srgb>, f64>, f64>> for Colour {
+    fn from(comp: Alpha<Rgb<Linear<Srgb>, f64>, f64>) -> Self {
+        Self::Seq(comp.into_components())
     }
 }
 

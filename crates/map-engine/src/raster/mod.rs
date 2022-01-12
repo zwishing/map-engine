@@ -1,3 +1,4 @@
+//! Types and helpers to work with raster images.
 pub mod pixels;
 
 use crate::{
@@ -18,9 +19,10 @@ pub use pixels::{driver::MBTILES, RawPixels, StyledPixels};
 use std::cmp;
 use std::path::PathBuf;
 
+/// A Raster image.
 #[derive(Debug, Clone)]
 pub struct Raster {
-    pub path: PathBuf,
+    path: PathBuf,
     geo: GeoTransform,
     epsg_code: i32,
     driver_name: String,
@@ -29,6 +31,10 @@ pub struct Raster {
 }
 
 impl Raster {
+    /// Crete a new `Raster`.
+    ///
+    /// This will open a [`Dataset`] and store some metadata into the `Raster` struct. This serves
+    /// as a cache to avoid constantly reading from the file.
     pub fn new(path: PathBuf) -> Result<Self, MapEngineError> {
         let src = Dataset::open(&path)?;
         let geo = src.geo_transform()?;
@@ -42,6 +48,11 @@ impl Raster {
             raster_size: src.raster_size(),
         })
     }
+
+    /// Create a new `Raster` from an open [`Dataset`].
+    ///
+    /// Usually, you would want to use `Raster::new` but this method is available in case you
+    /// already opened a `Dataset`.
     pub fn from_src(path: PathBuf, src: &Dataset) -> Result<Self, MapEngineError> {
         let geo = src.geo_transform()?;
         let geo = GeoTransform::from_gdal(&geo);
@@ -60,21 +71,25 @@ impl Raster {
     /// # Arguments
     ///
     /// * `tile` - Tile to read.
+    /// * `bands` - Bands to read (1-indexed).
     /// * `e_resample_alg` - Resample algorith to use in case interpolations are needed.
     ///
     /// # Examples
     ///
     /// ```
     /// use gdal::raster::ResampleAlg;
-    /// use map_engine::{raster::{Raster, RawPixels}, tiles::Tile};
+    /// use map_engine::{errors::MapEngineError, raster::{Raster, RawPixels}, tiles::Tile};
     /// use std::path::PathBuf;
     ///
-    /// let path = PathBuf::from("src/tests/data/chile_optimised.tif");
-    /// let raster = Raster::new(path).unwrap();
-    /// let tile = Tile::new(304, 624, 10);
+    /// fn main() -> Result<(), MapEngineError> {
+    ///     let path = PathBuf::from("src/tests/data/chile_optimised.tif");
+    ///     let raster = Raster::new(path)?;
+    ///     let tile = Tile::new(304, 624, 10);
     ///
-    /// let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average)).unwrap();
-    /// assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
+    ///     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average))?;
+    ///     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
+    ///     Ok(())
+    /// }
     /// ```
     pub fn read_tile<P>(
         &self,
@@ -159,6 +174,7 @@ impl Raster {
         &self.driver_name
     }
 
+    /// Get number of bands available in the file.
     pub fn raster_count(&self) -> isize {
         self.raster_count
     }
@@ -192,7 +208,7 @@ where
     // let driver = gdal::Driver::get("GTiff")?;
 
     let mut dataset = driver
-        .create_with_band_type::<N>(fname, height as isize, width as isize, count as isize)
+        .create_with_band_type::<N, _>(fname, height as isize, width as isize, count as isize)
         .unwrap();
     let gt = transform.to_tuple();
     let gt = [gt.0, gt.1, gt.2, gt.3, gt.4, gt.5];
@@ -652,5 +668,15 @@ mod test {
         .unwrap();
 
         assert_ne!(arr.slice(s![30..33, 223..226]), not_expected);
+    }
+
+    #[test]
+    fn test_intersects() {
+        let path = Path::new("src/tests/data/chile_optimised.tif");
+        let raster = Raster::new(path.into()).unwrap();
+        let tile1 = Tile::new(304, 624, 10);
+        assert!(raster.intersects(&tile1).unwrap());
+        let tile1 = Tile::new(303, 624, 10);
+        assert!(!raster.intersects(&tile1).unwrap());
     }
 }

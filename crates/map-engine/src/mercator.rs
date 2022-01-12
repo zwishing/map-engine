@@ -1,3 +1,4 @@
+//!Global Map Tiles in Spherical Mercator projection.
 use crate::MAXZOOMLEVEL;
 use std::f64::consts::PI;
 

@@ -1,4 +1,5 @@
-use map_engine::{affine::GeoTransform, cmap::Composite, style::Style, windows::Window};
+use super::style::Style;
+use map_engine::{affine::GeoTransform, cmap::Composite, windows::Window};
 use serde::{Deserialize, Serialize};
 
 /// Configurable setting for individual maps.
@@ -29,22 +30,22 @@ impl MapSettings {
     pub fn get_bands(&self) -> &Vec<isize> {
         self.style
             .as_ref()
-            .expect("Style not availble in MapSettings")
+            .expect("Style not available in MapSettings")
             .bands
             .as_ref()
-            .expect("Bands not availble in Style")
+            .expect("Bands not available in Style")
     }
 
     pub fn get_no_data_values(&self) -> &Vec<f64> {
         self.no_data_value
             .as_ref()
-            .expect("no_data_values not availble in MapSettings")
+            .expect("no_data_values not available in MapSettings")
     }
 
     pub fn to_composite(&self) -> Composite {
         self.style
             .as_ref()
-            .expect("Style not availble in MapSettings")
+            .expect("Style not available in MapSettings")
             .into()
     }
 }

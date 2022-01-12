@@ -1,3 +1,4 @@
+//! Types and helpers to work with data windows.
 use crate::affine::GeoTransform;
 use serde::{Deserialize, Serialize};
 use std::cmp;

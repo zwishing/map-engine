@@ -1,3 +1,4 @@
+//! Types and helpers to work with XYZ tiles.
 use crate::{
     affine::GeoTransform, errors::MapEngineError, raster::Raster, windows::Window, MAXZOOMLEVEL,
     SUPPORTED_FORMATS,
@@ -205,10 +206,10 @@ impl Tile {
             .linear_units_name()
             .unwrap_or_else(|_| "metre".to_string());
 
-        let wgs84_crs = gdal::spatial_ref::SpatialRef::from_epsg(4326).unwrap();
+        let wgs84_crs = gdal::spatial_ref::SpatialRef::from_epsg(4326)?;
         let src_crs = SpatialRef::from_epsg(src_ref_code)?;
 
-        let vertex_trans = gdal::spatial_ref::CoordTransform::new(&wgs84_crs, &src_crs).unwrap();
+        let vertex_trans = gdal::spatial_ref::CoordTransform::new(&wgs84_crs, &src_crs)?;
 
         let vertices = self.vertices();
         let mut xs = [vertices[0].0, vertices[1].0, vertices[2].0, vertices[3].0];
@@ -217,9 +218,7 @@ impl Tile {
         let mut zs = [0.0f64; 4];
 
         // Transform vertices to raster CRS
-        vertex_trans
-            .transform_coords(&mut ys, &mut xs, &mut zs)
-            .unwrap();
+        vertex_trans.transform_coords(&mut ys, &mut xs, &mut zs)?;
 
         let offset = get_vertices_offset(self.z, &src_spatial_units)?;
 

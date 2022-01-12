@@ -1,3 +1,4 @@
+//!Empty PNG image.
 use crate::errors::MapEngineError;
 use crate::raster::{pixels::driver::Driver, StyledPixels};
 use crate::tiles::TILE_SIZE;

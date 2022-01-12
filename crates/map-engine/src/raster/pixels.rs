@@ -1,3 +1,4 @@
+//! Raw and Styled pixels.
 use crate::errors::MapEngineError;
 use crate::{
     cmap::{Composite, HandleGet},
@@ -10,6 +11,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
+/// Raw pixels read from a raster file.
 pub struct RawPixels<P>
 where
     P: GdalType + Copy + Num + NumCast,
@@ -42,7 +44,7 @@ where
     ///
     /// # Arguments
     ///
-    /// * `cmap` - A colour map that maps pixel values to rgba.
+    /// * `cmap` - A colour composite that maps pixel values to RGBA.
     /// * `no_data_values` - Pixel values to be set as fully transparent.
     pub fn style(
         self,
@@ -58,11 +60,9 @@ where
     pub fn as_array(&self) -> &Array3<P> {
         &self.data
     }
-    pub fn into_array(self) -> Array3<P> {
-        self.data
-    }
 }
 
+/// Pixels styled using the [`RawPixels::style`] method.
 pub struct StyledPixels {
     data: Array3<u8>,
     driver: driver::Driver,
@@ -78,7 +78,7 @@ impl StyledPixels {
         let mut w: BufWriter<&mut Vec<u8>> = BufWriter::new(buffer.as_mut());
         {
             let mut encoder = png::Encoder::new(&mut w, TILE_SIZE as u32, TILE_SIZE as u32);
-            encoder.set_color(png::ColorType::RGBA);
+            encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
             let mut writer = encoder.write_header()?;
             match self.driver {
@@ -261,7 +261,7 @@ mod test {
         );
         let styled = arr
             .style(
-                Composite::new_rgb_composite(vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0]),
+                Composite::new_rgb(vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0]),
                 vec![0.25, 0.25, 0.25],
             )
             .unwrap();
@@ -304,7 +304,7 @@ mod test {
             "",
         );
         arr.style(
-            Composite::new_rgb_composite(vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0]),
+            Composite::new_rgb(vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0]),
             vec![0.25], // We should provide 3 values for a RBG composite
         )
         .unwrap();

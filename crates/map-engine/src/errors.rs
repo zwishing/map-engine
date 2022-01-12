@@ -1,7 +1,8 @@
-use ndarray::ShapeError;
-
+//! Library errors (using [`thiserror`]).
 use gdal::errors::GdalError;
+use ndarray::ShapeError;
 use png::EncodingError;
+use std::num::ParseIntError;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -22,4 +23,6 @@ pub enum MapEngineError {
     GdalError(#[from] GdalError),
     #[error(transparent)]
     ShapeError(#[from] ShapeError),
+    #[error(transparent)]
+    ParseIntError(#[from] ParseIntError),
 }
