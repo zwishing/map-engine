@@ -25,6 +25,8 @@ that should be passed as a parameter when running the server:
 map-engine-server --config config_file.json
 ```
 
+By default, it runs on `127.0.0.1:8080` but you can change the host and port by setting the variables `MAP_ENGINE_HOST` and `MAP_ENGINE_PORT`, respectively.
+
 ## Supported styles
 
 You can define different styles depending on what you want to visualise and how much customisation you need.
