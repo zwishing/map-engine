@@ -7,6 +7,7 @@ use crate::{
 use gdal::raster::GdalType;
 use ndarray::{Array, Array3, Axis};
 use num_traits::{Num, NumCast};
+use std::fmt;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -18,7 +19,8 @@ where
     P: ndarray::ScalarOperand,
 {
     data: Array3<P>,
-    driver: Box<dyn driver::Style<P>>,
+    mask: Option<Array3<bool>>,
+    driver: Box<dyn driver::Style<P> + Send>,
 }
 
 impl<P> RawPixels<P>
@@ -26,16 +28,16 @@ where
     P: GdalType + Copy + Num + NumCast,
     P: ndarray::ScalarOperand,
 {
-    pub(super) fn new(data: Array3<P>, driver: &str) -> Self {
+    pub fn new(data: Array3<P>, mask: Option<Array3<bool>>, driver: &str) -> Self {
         match driver {
             driver::MBTILES => {
                 let driver = Box::new(driver::Mbtile {});
 
-                Self { data, driver }
+                Self { data, mask, driver }
             }
             _ => {
                 let driver = Box::new(driver::Generic {});
-                Self { data, driver }
+                Self { data, mask, driver }
             }
         }
     }
@@ -59,6 +61,39 @@ where
 
     pub fn as_array(&self) -> &Array3<P> {
         &self.data
+    }
+
+    pub fn into_array(self) -> Array3<P> {
+        self.data
+    }
+
+    pub fn mask(&self) -> Option<&Array3<bool>> {
+        self.mask.as_ref()
+    }
+}
+
+impl<P> Clone for RawPixels<P>
+where
+    P: GdalType + Copy + Num + NumCast,
+    P: ndarray::ScalarOperand,
+{
+    fn clone(&self) -> Self {
+        RawPixels::new(self.data.clone(), self.mask.clone(), &self.driver.display())
+    }
+}
+
+impl<P> fmt::Debug for RawPixels<P>
+where
+    P: GdalType + Copy + Num + NumCast,
+    P: ndarray::ScalarOperand + fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
+        write!(
+            f,
+            "RawPixels {{data: {:?}, driver: {}}}",
+            self.data,
+            self.driver.display()
+        )
     }
 }
 
@@ -147,6 +182,8 @@ pub(crate) mod driver {
             cmap: Composite,
             no_data_values: Vec<f64>,
         ) -> Result<StyledPixels, MapEngineError>;
+
+        fn display(&self) -> String;
     }
 
     impl<P> Style<P> for Generic
@@ -161,7 +198,37 @@ pub(crate) mod driver {
             no_data_values: Vec<f64>,
         ) -> Result<StyledPixels, MapEngineError> {
             let arr_f64 = unsafe { raw.data.raw_view().cast::<f64>().deref_into_view() };
-            let v = if cmap.is_contiguous() {
+            let v = if let Some(mask) = &raw.mask {
+                if cmap.is_contiguous() {
+                    arr_f64
+                        .lanes(Axis(0))
+                        .into_iter()
+                        .zip(mask.iter())
+                        .map(|(v, mask)| {
+                            if *mask {
+                                cmap.get(v.as_slice().unwrap(), Some(&no_data_values))
+                            } else {
+                                [0; 4]
+                            }
+                        })
+                        .flatten()
+                        .collect()
+                } else {
+                    arr_f64
+                        .lanes(Axis(0))
+                        .into_iter()
+                        .zip(mask.iter())
+                        .map(|(v, mask)| {
+                            if *mask {
+                                cmap.get(&v.to_vec(), Some(&no_data_values))
+                            } else {
+                                [0; 4]
+                            }
+                        })
+                        .flatten()
+                        .collect()
+                }
+            } else if cmap.is_contiguous() {
                 arr_f64
                     .lanes(Axis(0))
                     .into_iter()
@@ -181,6 +248,10 @@ pub(crate) mod driver {
             };
             Ok(StyledPixels::new(arr, driver::Driver::Generic))
         }
+
+        fn display(&self) -> String {
+            "Generic".to_string()
+        }
     }
 
     impl<P> Style<P> for Mbtile
@@ -199,6 +270,10 @@ pub(crate) mod driver {
                 raw.data.mapv(|v| v.to_u8().expect("Cannot parse to u8")),
                 driver::Driver::Mbtile,
             ))
+        }
+
+        fn display(&self) -> String {
+            MBTILES.to_string()
         }
     }
 }
@@ -238,7 +313,7 @@ mod test {
     #[test]
     fn test_style_tile() {
         // let arr = RawPixels::new(arr3(&[[[0.0, 0.25], [0.5, 1.]], [[0.0, 0.0], [0.0, 0.0]]]));
-        let arr = RawPixels::new(arr3(&[[[0.0, 0.25], [0.5, 1.]]]), "");
+        let arr = RawPixels::new(arr3(&[[[0.0, 0.25], [0.5, 1.]]]), None, "");
         let styled = arr
             .style(Composite::new_gradient(0.0, 1., &viridis), vec![0.25])
             .unwrap();
@@ -257,6 +332,7 @@ mod test {
                 [[0.0, 1.0], [0.0, 0.0]],
                 [[0.0, 0.0], [1.0, 0.0]],
             ]),
+            None,
             "",
         );
         let styled = arr
@@ -283,7 +359,7 @@ mod test {
     #[test]
     #[should_panic]
     fn test_style_tile_with_gradient_fails() {
-        let arr = RawPixels::new(arr3(&[[[1.0, 0.0], [0.0, 0.25]]]), "");
+        let arr = RawPixels::new(arr3(&[[[1.0, 0.0], [0.0, 0.25]]]), None, "");
         // TODO: Should style panic, return a Result, or provide a good default as a fallback?
         arr.style(
             Composite::new_gradient(0.0, 1., &viridis),
@@ -301,6 +377,7 @@ mod test {
                 [[0.0, 1.0], [0.0, 0.0]],
                 [[0.0, 0.0], [1.0, 0.0]],
             ]),
+            None,
             "",
         );
         arr.style(

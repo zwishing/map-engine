@@ -1,5 +1,4 @@
-use super::style::Style;
-use map_engine::{affine::GeoTransform, cmap::Composite, windows::Window};
+use map_engine::{affine::GeoTransform, cmap::Composite, style::Style, windows::Window};
 use serde::{Deserialize, Serialize};
 
 /// Configurable setting for individual maps.

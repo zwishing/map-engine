@@ -121,7 +121,7 @@ Pixels between 1 and 5 mapped to different colours. Pixel values that are not de
 
 When you launch the tile server you should be able to request individual tiles using an URL like this: http://localhost:8080/{map_name}/{z}/{x}/{y}.png. We also serve a webmap where you can preview your tiles. You can access the previewer at http://localhost:8080/{map_name}.
 
-![A screenshot of the map previewer generated with MapEngine](https://gitlab.com/spadarian/map_engine/uploads/01b0e623d290774d218460483d7620aa/image.png)
+![A screenshot of the map previewer generated with MapEngine](https://gitlab.com/spadarian/map-engine/uploads/01b0e623d290774d218460483d7620aa/image.png)
 */
 #[macro_use]
 extern crate log;
@@ -132,7 +132,6 @@ mod tests;
 mod endpoints;
 mod mapsettings;
 mod state;
-mod style;
 
 use crate::{
     endpoints::{get_tile, preview},
@@ -140,6 +139,7 @@ use crate::{
 };
 use clap::Parser;
 use dotenv::dotenv;
+use log::Level::Info;
 use std::env;
 use tide::{Request, Response, Server, StatusCode};
 
@@ -162,6 +162,10 @@ async fn main() -> tide::Result<()> {
     let port = env::var("MAP_ENGINE_PORT").unwrap_or_else(|_| String::from("8080"));
 
     let app = create_app(&args.config).await;
+    if !log_enabled!(Info) {
+        println!();
+        println!("    Server listening on http://{}:{}", host, port);
+    }
     app.listen(format!("{}:{}", host, port)).await?;
 
     Ok(())

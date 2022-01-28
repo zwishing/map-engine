@@ -1,7 +1,7 @@
 # map-engine-server
 
-[![Gitlab pipeline status](https://gitlab.com/spadarian/map_engine/badges/master/pipeline.svg)](https://gitlab.com/spadarian/map-engine)
-[![Gitlab code coverage](https://gitlab.com/spadarian/map_engine/badges/master/coverage.svg)](https://gitlab.com/spadarian/map-engine)
+[![Gitlab pipeline status](https://gitlab.com/spadarian/map-engine/badges/master/pipeline.svg)](https://gitlab.com/spadarian/map-engine)
+[![Gitlab code coverage](https://gitlab.com/spadarian/map-engine/badges/master/coverage.svg)](https://gitlab.com/spadarian/map-engine)
 [![Crates.io](https://img.shields.io/crates/v/map-engine.svg)](https://crates.io/crates/map-engine-server)
 [![Documentation](https://docs.rs/map-engine/badge.svg)](https://docs.rs/map-engine)
 
@@ -31,6 +31,8 @@ that should be passed as a parameter when running the server:
 ```bash
 map-engine-server --config config_file.json
 ```
+
+By default, it runs on `127.0.0.1:8080` but you can change the host and port by setting the variables `MAP_ENGINE_HOST` and `MAP_ENGINE_PORT`, respectively.
 
 ### Supported styles
 
@@ -126,4 +128,4 @@ Pixels between 1 and 5 mapped to different colours. Pixel values that are not de
 
 When you launch the tile server you should be able to request individual tiles using an URL like this: http://localhost:8080/{map_name}/{z}/{x}/{y}.png. We also serve a webmap where you can preview your tiles. You can access the previewer at http://localhost:8080/{map_name}.
 
-![A screenshot of the map previewer generated with MapEngine](https://gitlab.com/spadarian/map_engine/uploads/01b0e623d290774d218460483d7620aa/image.png)
+![A screenshot of the map previewer generated with MapEngine](https://gitlab.com/spadarian/map-engine/uploads/01b0e623d290774d218460483d7620aa/image.png)

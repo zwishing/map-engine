@@ -1,5 +1,8 @@
-use crate::{mapsettings::MapSettings, style::Style};
-use map_engine::cmap::{ColourDefinition, Composite, HandleGet};
+use crate::mapsettings::MapSettings;
+use map_engine::{
+    cmap::{ColourDefinition, Composite, HandleGet},
+    style::Style,
+};
 
 #[async_std::test]
 async fn test_make_gradient_from_map_settings_inferno() {
