@@ -1,7 +1,7 @@
 # MapEngine
 
-[![Gitlab pipeline status](https://gitlab.com/spadarian/map_engine/badges/master/pipeline.svg)](https://gitlab.com/spadarian/map-engine)
-[![Gitlab code coverage](https://gitlab.com/spadarian/map_engine/badges/master/coverage.svg)](https://gitlab.com/spadarian/map-engine)
+[![Gitlab pipeline status](https://gitlab.com/spadarian/map-engine/badges/master/pipeline.svg)](https://gitlab.com/spadarian/map-engine)
+[![Gitlab code coverage](https://gitlab.com/spadarian/map-engine/badges/master/coverage.svg)](https://gitlab.com/spadarian/map-engine)
 [![Crates.io](https://img.shields.io/crates/v/map-engine.svg)](https://crates.io/crates/map-engine)
 [![Documentation](https://docs.rs/map-engine/badge.svg)](https://docs.rs/map-engine)
 
@@ -37,7 +37,7 @@ fn main() -> Result<(), MapEngineError> {
 
     // Note that these three things should support the same number of bands (in this case, 1).
     // At the moment we don't enforce this at compile time.
-    // https://gitlab.com/spadarian/map_engine/-/issues/36
+    // https://gitlab.com/spadarian/map-engine/-/issues/36
     let comp = Composite::new_gradient(0.0, 27412.0, &viridis);
     let bands = &[1];
     let na_value = vec![0.0];
@@ -70,7 +70,7 @@ The [UbuntuGIS](https://launchpad.net/~ubuntugis/+archive/ubuntu/ppa) team has a
 
 This project is licensed under the [MIT license].
 
-[MIT license]: https://gitlab.com/spadarian/map-engine/-/blob/master/LICENSE
+[MIT license]: https://gitlab.com/spadarian/map-engine/blob/master/LICENSE
 
 ## Contribution
 

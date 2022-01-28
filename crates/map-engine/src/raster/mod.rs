@@ -13,14 +13,14 @@ use gdal::{
     spatial_ref::SpatialRef,
     Dataset,
 };
-use ndarray::{s, Array, Array2, Array3};
+pub use ndarray::{s, Array, Array2, Array3};
 use num_traits::{Num, NumCast};
 pub use pixels::{driver::MBTILES, RawPixels, StyledPixels};
 use std::cmp;
 use std::path::PathBuf;
 
 /// A Raster image.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Raster {
     path: PathBuf,
     geo: GeoTransform,
@@ -154,12 +154,18 @@ impl Raster {
                 .assign(&band_data);
         }
 
+        let mask = make_mask(&src, &win, is_skewed);
+
         // TODO: evaluate if we have to read this every time
         if driver_name == MBTILES {
             container_arr.swap_axes(0, 1);
             container_arr.swap_axes(1, 2);
         }
-        Ok(RawPixels::new(container_arr, driver_name))
+        Ok(RawPixels::new(container_arr, mask, driver_name))
+    }
+
+    pub fn path(&self) -> &PathBuf {
+        &self.path
     }
 
     pub fn geo(&self) -> &GeoTransform {
@@ -405,6 +411,72 @@ where
     container_arr
         .slice_mut(s![row_range, col_range])
         .assign(&data);
+    Some(container_arr)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_mask(src: &Dataset, win: &Window, is_skewed: bool) -> Option<Array3<bool>> {
+    let (raster_w, raster_h) = src.raster_size();
+    let raster_win = Window::new(0, 0, raster_w, raster_h);
+    let inter = intersection(&[raster_win, *win]);
+    if let Some(inter) = inter {
+        if (inter.height >= win.height || inter.width >= win.width)
+            && (win.col_off >= 0 && win.row_off >= 0)
+            && (win.row_off + win.height as isize) < raster_win.height as isize
+            && (win.col_off + win.width as isize) < raster_win.width as isize
+        {
+            // The image is larger than the tile. Return None to proceed normally (try_overview)
+            return None;
+        }
+    };
+
+    let mut container_arr = Array::from_elem((1, TILE_SIZE, TILE_SIZE), false);
+
+    if inter.is_none() {
+        return Some(container_arr);
+    };
+
+    let inter = inter.unwrap();
+    // The image is smaller than the tile
+    let factor = (
+        win.width as f64 / inter.width as f64,
+        win.height as f64 / inter.height as f64,
+    );
+    let (win_width, win_height) = if is_skewed {
+        (TILE_SIZE, TILE_SIZE)
+    } else {
+        (
+            (TILE_SIZE as f64 / factor.0).floor() as usize,
+            (TILE_SIZE as f64 / factor.1).floor() as usize,
+        )
+    };
+
+    let col_off = if win.col_off < 0 {
+        (TILE_SIZE as f64 * (win.col_off as f64 / win.width as f64)).trunc() as isize
+    } else {
+        0
+    };
+    let row_off = if win.row_off < 0 {
+        (TILE_SIZE as f64 * (win.row_off as f64 / win.height as f64)).trunc() as isize
+    } else {
+        0
+    };
+    let (row_range, col_range) = if is_skewed {
+        let row_range = ((TILE_SIZE - win_height) as isize)
+            ..cmp::min(row_off.abs() + win_height as isize, TILE_SIZE as isize);
+        let col_range = ((TILE_SIZE - win_width) as isize)
+            ..cmp::min(col_off.abs() + win_width as isize, TILE_SIZE as isize);
+        (row_range, col_range)
+    } else {
+        let row_range =
+            row_off.abs()..cmp::min(row_off.abs() + win_height as isize, TILE_SIZE as isize);
+        let col_range =
+            col_off.abs()..cmp::min(col_off.abs() + win_width as isize, TILE_SIZE as isize);
+        (row_range, col_range)
+    };
+    container_arr
+        .slice_mut(s![.., row_range, col_range])
+        .assign(&Array::from_elem((1, win_height, win_width), true));
     Some(container_arr)
 }
 

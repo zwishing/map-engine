@@ -3,10 +3,9 @@ use crate::{
     favicon,
     mapsettings::MapSettings,
     state::State,
-    style::Style,
     tests::test_helpers::create_config,
 };
-use map_engine::{affine::GeoTransform, png::empty_png, windows::Window};
+use map_engine::{affine::GeoTransform, png::empty_png, style::Style, windows::Window};
 use std::io::Write;
 use tempfile::NamedTempFile;
 use tide::http::{mime, StatusCode};

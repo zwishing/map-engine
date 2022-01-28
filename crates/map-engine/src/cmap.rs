@@ -10,7 +10,7 @@ use palette::{
     Alpha, Gradient, LinSrgba,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::convert::TryInto;
 
 /// A linear RGBA gradient
@@ -47,12 +47,12 @@ macro_rules! gen_cmap_fn {
 }
 
 gen_cmap_fn! {
-/// Create Gradient: ![viridis](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/viridis.png)
+/// Create Gradient: ![viridis](https://gitlab.com/spadarian/map-engine/-/raw/master/assets/docs/cmaps/viridis.png)
     => (viridis, VIRIDIS7)
 }
 
 gen_cmap_fn! {
-/// Create Gradient: ![inferno](https://gitlab.com/spadarian/map_engine/-/raw/master/assets/docs/cmaps/inferno.png)
+/// Create Gradient: ![inferno](https://gitlab.com/spadarian/map-engine/-/raw/master/assets/docs/cmaps/inferno.png)
     => (inferno, INFERNO7)
 }
 
@@ -113,7 +113,7 @@ pub struct Composite {
     vmin: Option<Vec<f64>>,
     vmax: Option<Vec<f64>>,
     gradient: Option<GradientLinearRGBA>,
-    hashmap: Option<HashMap<isize, RgbaComponents>>,
+    hashmap: Option<BTreeMap<isize, RgbaComponents>>,
     display: Option<String>,
     colour_definition: ColourDefinition,
     len: usize,
@@ -121,17 +121,16 @@ pub struct Composite {
 
 impl Default for Composite {
     fn default() -> Self {
-        let grad: Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>> = viridis(0.0, 1.0);
+        let cols = vec![(0.0, 0.0, 0.0, 0.0).into(), (1.0, 1.0, 1.0, 1.0).into()];
+
+        let grad: Gradient<Alpha<Rgb<Linear<Srgb>, f64>, f64>> = make_gradient(0.0, 1.0, &cols);
         Self {
             vmin: Some(vec![0.0]),
             vmax: Some(vec![1.0]),
             gradient: Some(grad),
             hashmap: None,
             display: Some("Gradient".to_string()),
-            colour_definition: ColourDefinition::Colours(vec![
-                (0.0, 0.0, 0.0, 0.0).into(),
-                (1.0, 1.0, 1.0, 1.0).into(),
-            ]),
+            colour_definition: ColourDefinition::Colours(cols),
             len: 1,
         }
     }

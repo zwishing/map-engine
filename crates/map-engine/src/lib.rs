@@ -30,7 +30,7 @@ fn main() -> Result<(), MapEngineError> {
 
     // Note that these three things should support the same number of bands (in this case, 1).
     // At the moment we don't enforce this at compile time.
-    // https://gitlab.com/spadarian/map_engine/-/issues/36
+    // https://gitlab.com/spadarian/map-engine/-/issues/36
     let comp = Composite::new_gradient(0.0, 27412.0, &viridis);
     let bands = &[1];
     let na_value = vec![0.0];
@@ -72,6 +72,7 @@ pub mod gdal;
 pub mod mercator;
 pub mod png;
 pub mod raster;
+pub mod style;
 pub mod tiles;
 pub mod windows;
 
