@@ -4,9 +4,9 @@ pub mod pixels;
 use crate::{
     affine::GeoTransform,
     errors::MapEngineError,
-    tiles::{Tile, TILE_SIZE},
+    tiles::Tile,
     windows::intersection,
-    windows::Window,
+    windows::{ToWindow, Window},
 };
 use gdal::{
     raster::{GdalType, RasterBand, ResampleAlg},
@@ -28,6 +28,7 @@ pub struct Raster {
     driver_name: String,
     raster_count: isize,
     raster_size: (usize, usize),
+    no_data_values: Vec<f64>,
 }
 
 impl Raster {
@@ -39,6 +40,12 @@ impl Raster {
         let src = Dataset::open(&path)?;
         let geo = src.geo_transform()?;
         let geo = GeoTransform::from_gdal(&geo);
+        let no_data_values = (1..=src.raster_count())
+            .map(|i| {
+                let band = src.rasterband(i).unwrap();
+                band.no_data_value().unwrap_or(0.0)
+            })
+            .collect();
         Ok(Self {
             path,
             geo,
@@ -46,6 +53,7 @@ impl Raster {
             driver_name: src.driver().short_name(),
             raster_count: src.raster_count(),
             raster_size: src.raster_size(),
+            no_data_values,
         })
     }
 
@@ -56,6 +64,12 @@ impl Raster {
     pub fn from_src(path: PathBuf, src: &Dataset) -> Result<Self, MapEngineError> {
         let geo = src.geo_transform()?;
         let geo = GeoTransform::from_gdal(&geo);
+        let no_data_values = (1..=src.raster_count())
+            .map(|i| {
+                let band = src.rasterband(i).unwrap();
+                band.no_data_value().unwrap_or(0.0)
+            })
+            .collect();
         Ok(Self {
             path,
             geo,
@@ -63,6 +77,7 @@ impl Raster {
             driver_name: src.driver().short_name(),
             raster_count: src.raster_count(),
             raster_size: src.raster_size(),
+            no_data_values,
         })
     }
 
@@ -86,16 +101,17 @@ impl Raster {
     ///     let raster = Raster::new(path)?;
     ///     let tile = Tile::new(304, 624, 10);
     ///
-    ///     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average))?;
+    ///     let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), Some(ResampleAlg::Average), false)?;
     ///     assert_eq!(arr.as_array().shape(), &[1, 256, 256]);
     ///     Ok(())
     /// }
     /// ```
     pub fn read_tile<P>(
         &self,
-        tile: &Tile,
+        tile: &impl ToWindow,
         bands: Option<&[isize]>,
         e_resample_alg: Option<ResampleAlg>,
+        with_mask: bool,
     ) -> Result<RawPixels<P>, MapEngineError>
     where
         P: GdalType + Copy + Num + NumCast,
@@ -108,7 +124,7 @@ impl Raster {
         let epsg_code = self.epsg_code;
         let (mut win, is_skewed) = tile.to_window(self)?;
 
-        let tile_bounds_xy = tile.bounds_xy();
+        let tile_bounds_xy = tile.bounds_xy(geo);
         if is_skewed {
             win = win * 2f64.sqrt();
         };
@@ -119,7 +135,8 @@ impl Raster {
             bands = &all_bands;
         }
 
-        let mut container_arr = Array3::<P>::zeros((bands.len(), TILE_SIZE, TILE_SIZE));
+        let mut container_arr =
+            Array3::<P>::zeros((bands.len(), tile.out_shape().1, tile.out_shape().0));
 
         for (out_idx, band_index) in bands.iter().enumerate() {
             let band = src.rasterband(*band_index)?;
@@ -128,6 +145,7 @@ impl Raster {
                 &src,
                 &band,
                 &win,
+                tile.out_shape(),
                 geo,
                 epsg_code,
                 tile_bounds_xy,
@@ -140,6 +158,7 @@ impl Raster {
                 try_overview(
                     &band,
                     &win,
+                    tile.out_shape(),
                     // req_overview as f64,
                     geo,
                     epsg_code,
@@ -154,7 +173,11 @@ impl Raster {
                 .assign(&band_data);
         }
 
-        let mask = make_mask(&src, &win, is_skewed);
+        let mask = if with_mask {
+            make_mask(&src, &win, tile, is_skewed)
+        } else {
+            None
+        };
 
         // TODO: evaluate if we have to read this every time
         if driver_name == MBTILES {
@@ -187,6 +210,10 @@ impl Raster {
 
     pub fn raster_size(&self) -> (usize, usize) {
         self.raster_size
+    }
+
+    pub fn no_data_values(&self) -> &[f64] {
+        &self.no_data_values
     }
 
     pub fn intersects(&self, tile: &Tile) -> Result<bool, MapEngineError> {
@@ -237,6 +264,7 @@ fn reproject<N>(
     destination: Array2<N>,
     dst_transform: &GeoTransform,
     dst_crs: i32,
+    out_size: (usize, usize),
 ) -> Result<Array2<N>, MapEngineError>
 where
     N: GdalType + Copy,
@@ -253,7 +281,7 @@ where
         .read_as_array::<N>(
             (0, 0),
             dst_shape,
-            (TILE_SIZE, TILE_SIZE),
+            out_size,
             Some(gdal::raster::ResampleAlg::NearestNeighbour),
         )
         .map_err(From::from)
@@ -262,6 +290,7 @@ where
 fn read_and_reproject<N>(
     band: &RasterBand,
     win: &Window,
+    out_size: (usize, usize),
     geo: &GeoTransform,
     epsg_code: i32,
     tile_bounds_xy: (f64, f64, f64, f64),
@@ -289,12 +318,22 @@ where
     let dst_rows = ((max_y - min_y) / -res_y) as usize;
     let dst_shape = (dst_cols, dst_rows);
     let dst_arr = Array2::<N>::zeros(dst_shape);
-    reproject(arr, &win_geo, epsg_code, dst_arr, mercator_geo, 3857)
+    reproject(
+        arr,
+        &win_geo,
+        epsg_code,
+        dst_arr,
+        mercator_geo,
+        3857,
+        out_size,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn try_overview<N>(
     band: &RasterBand,
     win: &Window,
+    out_shape: (usize, usize),
     // factor: f64,
     geo: &GeoTransform,
     epsg_code: i32,
@@ -306,14 +345,22 @@ where
     N: GdalType + Copy + Num,
 {
     if is_skewed {
-        read_and_reproject(band, win, geo, epsg_code, tile_bounds_xy, e_resample_alg)
+        read_and_reproject(
+            band,
+            win,
+            out_shape,
+            geo,
+            epsg_code,
+            tile_bounds_xy,
+            e_resample_alg,
+        )
     } else {
         band.read_as_array::<N>(
             // (new_win.col_off, new_win.row_off),
             // (new_win.width as usize, new_win.height as usize),
             (win.col_off, win.row_off),
             (win.width as usize, win.height as usize),
-            (TILE_SIZE, TILE_SIZE),
+            out_shape,
             e_resample_alg,
         )
         .map_err(From::from)
@@ -326,6 +373,7 @@ fn try_boundless<N>(
     src: &Dataset,
     band: &RasterBand,
     win: &Window,
+    out_shape: (usize, usize),
     geo: &GeoTransform,
     epsg_code: i32,
     tile_bounds_xy: (f64, f64, f64, f64),
@@ -351,10 +399,10 @@ where
     };
 
     let mut container_arr = match band.no_data_value() {
-        None => Array2::<N>::zeros((TILE_SIZE, TILE_SIZE)),
+        None => Array2::<N>::zeros((out_shape.1, out_shape.0)),
         Some(val) => {
             let val = N::from(val)?;
-            Array2::<N>::ones((TILE_SIZE, TILE_SIZE)) * val
+            Array2::<N>::ones((out_shape.1, out_shape.0)) * val
         }
     };
 
@@ -369,11 +417,19 @@ where
         win.height as f64 / inter.height as f64,
     );
     let data = if is_skewed {
-        read_and_reproject(band, &inter, geo, epsg_code, tile_bounds_xy, e_resample_alg)
+        read_and_reproject(
+            band,
+            &inter,
+            out_shape,
+            geo,
+            epsg_code,
+            tile_bounds_xy,
+            e_resample_alg,
+        )
     } else {
         let into_shape = (
-            (TILE_SIZE as f64 / factor.0).floor() as usize,
-            (TILE_SIZE as f64 / factor.1).floor() as usize,
+            (out_shape.0 as f64 / factor.0).ceil() as usize,
+            (out_shape.1 as f64 / factor.1).ceil() as usize,
         );
         band.read_as_array::<N>(
             (inter.col_off, inter.row_off),
@@ -386,26 +442,38 @@ where
     .unwrap_or_else(|_| panic!("Cannot read window {:?} from {:?}", inter, src));
 
     let col_off = if win.col_off < 0 {
-        (TILE_SIZE as f64 * (win.col_off as f64 / win.width as f64)).trunc() as isize
+        (out_shape.0 as f64 * (win.col_off as f64 / win.width as f64)).trunc() as isize
     } else {
         0
     };
     let row_off = if win.row_off < 0 {
-        (TILE_SIZE as f64 * (win.row_off as f64 / win.height as f64)).trunc() as isize
+        (out_shape.1 as f64 * (win.row_off as f64 / win.height as f64)).trunc() as isize
     } else {
         0
     };
     let (row_range, col_range) = if is_skewed {
-        let row_range = ((TILE_SIZE - data.shape()[0]) as isize)
-            ..cmp::min(row_off.abs() + data.shape()[0] as isize, TILE_SIZE as isize);
-        let col_range = ((TILE_SIZE - data.shape()[1]) as isize)
-            ..cmp::min(col_off.abs() + data.shape()[1] as isize, TILE_SIZE as isize);
+        let row_range = ((out_shape.1 - data.shape()[0]) as isize)
+            ..cmp::min(
+                row_off.abs() + data.shape()[0] as isize,
+                out_shape.1 as isize,
+            );
+        let col_range = ((out_shape.0 - data.shape()[1]) as isize)
+            ..cmp::min(
+                col_off.abs() + data.shape()[1] as isize,
+                out_shape.0 as isize,
+            );
         (row_range, col_range)
     } else {
-        let row_range =
-            row_off.abs()..cmp::min(row_off.abs() + data.shape()[0] as isize, TILE_SIZE as isize);
-        let col_range =
-            col_off.abs()..cmp::min(col_off.abs() + data.shape()[1] as isize, TILE_SIZE as isize);
+        let row_range = row_off.abs()
+            ..cmp::min(
+                row_off.abs() + data.shape()[0] as isize,
+                out_shape.1 as isize,
+            );
+        let col_range = col_off.abs()
+            ..cmp::min(
+                col_off.abs() + data.shape()[1] as isize,
+                out_shape.0 as isize,
+            );
         (row_range, col_range)
     };
     container_arr
@@ -415,7 +483,13 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
-fn make_mask(src: &Dataset, win: &Window, is_skewed: bool) -> Option<Array3<bool>> {
+fn make_mask(
+    src: &Dataset,
+    win: &Window,
+    tile: &impl ToWindow,
+    is_skewed: bool,
+) -> Option<Array3<bool>> {
+    let out_shape = tile.out_shape();
     let (raster_w, raster_h) = src.raster_size();
     let raster_win = Window::new(0, 0, raster_w, raster_h);
     let inter = intersection(&[raster_win, *win]);
@@ -430,7 +504,7 @@ fn make_mask(src: &Dataset, win: &Window, is_skewed: bool) -> Option<Array3<bool
         }
     };
 
-    let mut container_arr = Array::from_elem((1, TILE_SIZE, TILE_SIZE), false);
+    let mut container_arr = Array::from_elem((1, out_shape.1, out_shape.0), false);
 
     if inter.is_none() {
         return Some(container_arr);
@@ -443,35 +517,35 @@ fn make_mask(src: &Dataset, win: &Window, is_skewed: bool) -> Option<Array3<bool
         win.height as f64 / inter.height as f64,
     );
     let (win_width, win_height) = if is_skewed {
-        (TILE_SIZE, TILE_SIZE)
+        out_shape
     } else {
         (
-            (TILE_SIZE as f64 / factor.0).floor() as usize,
-            (TILE_SIZE as f64 / factor.1).floor() as usize,
+            (out_shape.0 as f64 / factor.0).floor() as usize,
+            (out_shape.1 as f64 / factor.1).floor() as usize,
         )
     };
 
     let col_off = if win.col_off < 0 {
-        (TILE_SIZE as f64 * (win.col_off as f64 / win.width as f64)).trunc() as isize
+        (out_shape.0 as f64 * (win.col_off as f64 / win.width as f64)).trunc() as isize
     } else {
         0
     };
     let row_off = if win.row_off < 0 {
-        (TILE_SIZE as f64 * (win.row_off as f64 / win.height as f64)).trunc() as isize
+        (out_shape.1 as f64 * (win.row_off as f64 / win.height as f64)).trunc() as isize
     } else {
         0
     };
     let (row_range, col_range) = if is_skewed {
-        let row_range = ((TILE_SIZE - win_height) as isize)
-            ..cmp::min(row_off.abs() + win_height as isize, TILE_SIZE as isize);
-        let col_range = ((TILE_SIZE - win_width) as isize)
-            ..cmp::min(col_off.abs() + win_width as isize, TILE_SIZE as isize);
+        let row_range = ((out_shape.1 - win_height) as isize)
+            ..cmp::min(row_off.abs() + win_height as isize, out_shape.1 as isize);
+        let col_range = ((out_shape.0 - win_width) as isize)
+            ..cmp::min(col_off.abs() + win_width as isize, out_shape.0 as isize);
         (row_range, col_range)
     } else {
         let row_range =
-            row_off.abs()..cmp::min(row_off.abs() + win_height as isize, TILE_SIZE as isize);
+            row_off.abs()..cmp::min(row_off.abs() + win_height as isize, out_shape.1 as isize);
         let col_range =
-            col_off.abs()..cmp::min(col_off.abs() + win_width as isize, TILE_SIZE as isize);
+            col_off.abs()..cmp::min(col_off.abs() + win_width as isize, out_shape.0 as isize);
         (row_range, col_range)
     };
     container_arr
@@ -483,6 +557,7 @@ fn make_mask(src: &Dataset, win: &Window, is_skewed: bool) -> Option<Array3<bool
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::tiles::TILE_SIZE;
     use std::path::Path;
 
     #[test]
@@ -500,6 +575,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -518,6 +594,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -534,6 +611,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -553,6 +631,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -573,6 +652,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -587,6 +667,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -616,6 +697,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -650,6 +732,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -670,6 +753,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,
@@ -705,6 +789,7 @@ mod test {
             &src,
             &band,
             &win,
+            (TILE_SIZE, TILE_SIZE),
             &geo,
             epsg_code,
             tile_bounds_xy,

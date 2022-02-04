@@ -1,16 +1,18 @@
 //! Types and helpers to work with data windows.
-use crate::affine::GeoTransform;
+use crate::{affine::GeoTransform, errors::MapEngineError, raster::Raster, tiles::xy};
 use serde::{Deserialize, Serialize};
 use std::cmp;
+use std::hash::Hash;
 use std::ops::Mul;
 
 /// A data window representing a section of a raster image
-#[derive(Debug, Default, PartialEq, Copy, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, PartialEq, Copy, Clone, Serialize, Deserialize, Hash)]
 pub struct Window {
     pub col_off: isize,
     pub row_off: isize,
     pub width: usize,
     pub height: usize,
+    out_shape: Option<(usize, usize)>,
 }
 
 impl Window {
@@ -28,6 +30,7 @@ impl Window {
             row_off,
             width,
             height,
+            ..Default::default()
         }
     }
 
@@ -87,6 +90,10 @@ impl Window {
             .transform_coords(&mut xs, &mut ys, &mut zs)
             .unwrap();
         (xs[0], ys[0], xs[1], ys[1])
+    }
+
+    pub fn set_out_shape(&mut self, out_shape: (usize, usize)) {
+        self.out_shape = Some(out_shape)
     }
 
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
@@ -159,6 +166,7 @@ fn intersection2(w0: Window, w1: Window) -> Window {
         row_off: h0,
         width: (v1 - v0) as usize,
         height: (h1 - h0) as usize,
+        ..Default::default()
     }
 }
 
@@ -180,29 +188,101 @@ pub fn intersection(windows: &[Window]) -> Option<Window> {
     }
 }
 
-#[test]
-fn test_intersection2() {
-    let w0 = Window::new(0, 0, 10, 10);
-    let w1 = Window::new(11, 11, 10, 10);
-    assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+fn union2(w0: Window, w1: Window) -> Window {
+    let col_off = cmp::min(w0.col_off, w1.col_off);
+    let row_off = cmp::min(w0.row_off, w1.row_off);
+    let width = cmp::max(
+        w0.col_off + w0.width as isize,
+        w1.col_off + w1.width as isize,
+    ) - col_off;
+    let height = cmp::max(
+        w0.row_off + w0.height as isize,
+        w1.row_off + w1.height as isize,
+    ) - row_off;
+    Window::new(col_off, row_off, width as usize, height as usize)
+}
 
-    let w1 = Window::new(11, 11, 10, 10);
-    let w0 = Window::new(0, 0, 10, 10);
-    assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+/// Find the union between multiple [`Window`]s.
+///
+/// # Arguments
+///
+/// * `windows` - Windows to union.
+pub fn union(windows: &[Window]) -> Option<Window> {
+    windows.iter().copied().reduce(union2)
+}
 
-    let w0 = Window::new(0, 0, 10, 10);
-    let w1 = Window::new(5, 5, 10, 10);
-    assert_eq!(intersection2(w0, w1), Window::new(5, 5, 5, 5));
+pub trait ToWindow: Hash {
+    fn to_window(&self, raster: &Raster) -> Result<(Window, bool), MapEngineError>;
+    fn bounds_xy(&self, geo: &GeoTransform) -> (f64, f64, f64, f64);
+    fn width(&self) -> usize;
+    fn height(&self) -> usize;
+    fn out_shape(&self) -> (usize, usize);
+}
 
-    let w0 = Window::new(5, 5, 10, 10);
-    let w1 = Window::new(5, 5, 10, 10);
-    assert_eq!(intersection2(w0, w1), Window::new(5, 5, 10, 10));
+impl ToWindow for Window {
+    fn to_window(&self, _: &Raster) -> std::result::Result<(Window, bool), MapEngineError> {
+        Ok((*self, false))
+    }
 
-    let w0 = Window::new(5, 5, 10, 10);
-    let w1 = Window::new(5, 5, 10, 10);
-    assert_eq!(intersection2(w0, w1), Window::new(5, 5, 10, 10));
+    fn bounds_xy(&self, geo: &GeoTransform) -> (f64, f64, f64, f64) {
+        let (n, w, s, e) = self.bounds_lat_long(3857, geo);
+        let (w, n) = xy(w, n);
+        let (e, s) = xy(e, s);
+        (w, n, e, s)
+    }
 
-    let w0 = Window::new(0, 0, 0, 0);
-    let w1 = Window::new(0, 0, 0, 0);
-    assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+    fn width(&self) -> usize {
+        self.width
+    }
+
+    fn height(&self) -> usize {
+        self.height
+    }
+
+    fn out_shape(&self) -> (usize, usize) {
+        if let Some(out_shape) = self.out_shape {
+            out_shape
+        } else {
+            (self.width, self.height)
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_intersection2() {
+        let w0 = Window::new(0, 0, 10, 10);
+        let w1 = Window::new(11, 11, 10, 10);
+        assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+
+        let w1 = Window::new(11, 11, 10, 10);
+        let w0 = Window::new(0, 0, 10, 10);
+        assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+
+        let w0 = Window::new(0, 0, 10, 10);
+        let w1 = Window::new(5, 5, 10, 10);
+        assert_eq!(intersection2(w0, w1), Window::new(5, 5, 5, 5));
+
+        let w0 = Window::new(5, 5, 10, 10);
+        let w1 = Window::new(5, 5, 10, 10);
+        assert_eq!(intersection2(w0, w1), Window::new(5, 5, 10, 10));
+
+        let w0 = Window::new(0, 0, 0, 0);
+        let w1 = Window::new(0, 0, 0, 0);
+        assert_eq!(intersection2(w0, w1), Window::new(0, 0, 0, 0));
+    }
+
+    #[test]
+    fn test_union2() {
+        let w0 = Window::new(0, 0, 5, 5);
+        let w1 = Window::new(0, 0, 10, 10);
+        assert_eq!(union2(w0, w1), Window::new(0, 0, 10, 10));
+
+        let w0 = Window::new(0, 0, 5, 5);
+        let w1 = Window::new(5, 5, 5, 5);
+        assert_eq!(union2(w0, w1), Window::new(0, 0, 10, 10));
+    }
 }

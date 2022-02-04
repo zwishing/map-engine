@@ -39,7 +39,7 @@ pub async fn get_tile(req: Request<State>) -> tide::Result<impl Into<Response>> 
         .map(|v| no_data_value[*v as usize - 1])
         .collect();
 
-    let arr: RawPixels<f64> = raster.read_tile(&tile, Some(bands), None)?;
+    let arr: RawPixels<f64> = raster.read_tile(&tile, Some(bands), None, true)?;
     let styled = arr.style(style_gradient, style_no_data_value)?;
 
     let response = Response::builder(StatusCode::Ok)

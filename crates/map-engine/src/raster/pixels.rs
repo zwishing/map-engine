@@ -206,7 +206,8 @@ pub(crate) mod driver {
                         .zip(mask.iter())
                         .map(|(v, mask)| {
                             if *mask {
-                                cmap.get(v.as_slice().unwrap(), Some(&no_data_values))
+                                // cmap.get(v.as_slice().unwrap(), Some(&no_data_values))
+                                cmap.get(&v.to_vec(), Some(&no_data_values))
                             } else {
                                 [0; 4]
                             }
@@ -232,7 +233,8 @@ pub(crate) mod driver {
                 arr_f64
                     .lanes(Axis(0))
                     .into_iter()
-                    .map(|v| cmap.get(v.as_slice().unwrap(), Some(&no_data_values)))
+                    // .map(|v| cmap.get(v.as_slice().unwrap(), Some(&no_data_values)))
+                    .map(|v| cmap.get(&v.to_vec(), Some(&no_data_values)))
                     .flatten()
                     .collect()
             } else {
@@ -298,7 +300,7 @@ mod test {
 
         let raster = Raster::new(path).unwrap();
         let tile = Tile::new(304, 624, 10);
-        let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None).unwrap();
+        let arr: RawPixels<f64> = raster.read_tile(&tile, Some(&[1]), None, true).unwrap();
         let styled = arr
             .style(
                 Composite::new_gradient(vmin, vmax, &viridis),
