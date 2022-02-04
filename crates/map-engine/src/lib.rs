@@ -37,7 +37,7 @@ fn main() -> Result<(), MapEngineError> {
     assert!(comp.n_bands() == bands.len());
     assert!(comp.n_bands() == na_value.len());
 
-    let arr: RawPixels<f64> = raster.read_tile(&tile, Some(bands), None)?;
+    let arr: RawPixels<f64> = raster.read_tile(&tile, Some(bands), None, true)?;
     let styled = arr.style(comp, na_value)?;
     let png = styled.into_png()?;  // PNG as a byte sequence
 

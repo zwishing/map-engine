@@ -1,7 +1,10 @@
 //! Types and helpers to work with XYZ tiles.
 use crate::{
-    affine::GeoTransform, errors::MapEngineError, raster::Raster, windows::Window, MAXZOOMLEVEL,
-    SUPPORTED_FORMATS,
+    affine::GeoTransform,
+    errors::MapEngineError,
+    raster::Raster,
+    windows::{ToWindow, Window},
+    MAXZOOMLEVEL, SUPPORTED_FORMATS,
 };
 use gdal::spatial_ref::{CoordTransform, SpatialRef};
 use std::cmp;
@@ -14,7 +17,7 @@ const EPSILON: f64 = 1e-14;
 pub const TILE_SIZE: usize = 256;
 
 /// An XYZ web mercator tile
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Hash)]
 pub struct Tile {
     /// Column index
     pub x: u32,
@@ -82,16 +85,6 @@ impl Tile {
         let min_lat_rad = (PI * (1.0 - 2.0 * ((ytile + 1) as f64) / z2)).sinh().atan();
         let min_lat_deg = min_lat_rad.to_degrees();
         (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg)
-    }
-
-    /// Return the bounds (mercator x, y) of the tile
-    ///
-    /// The order of the output is (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg)
-    pub fn bounds_xy(&self) -> (f64, f64, f64, f64) {
-        let (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg) = self.bounds();
-        let (min_x, max_y) = xy(min_lng_deg, max_lat_deg);
-        let (max_x, min_y) = xy(max_lng_deg, min_lat_deg);
-        (min_x, max_y, max_x, min_y)
     }
 
     /// Return the vertices of the tile
@@ -191,13 +184,15 @@ impl Tile {
     //     let out_size = (tile_size * req_overview).ceil() as usize;
     //     Ok(Window::new(col as isize, row as isize, out_size, out_size))
     // }
+}
 
+impl ToWindow for Tile {
     /// Transform a `Tile` to a `Window`.
     ///
     /// # Arguments
     ///
     /// * `raster` - `Raster` used for the conversion.
-    pub fn to_window(&self, raster: &Raster) -> Result<(Window, bool), MapEngineError> {
+    fn to_window(&self, raster: &Raster) -> Result<(Window, bool), MapEngineError> {
         let geo = raster.geo();
         let spatial_ref = raster.spatial_ref()?;
 
@@ -236,6 +231,28 @@ impl Tile {
         );
 
         Ok((win, is_skewed))
+    }
+
+    /// Return the bounds (mercator x, y) of the tile
+    ///
+    /// The order of the output is (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg)
+    fn bounds_xy(&self, _: &GeoTransform) -> (f64, f64, f64, f64) {
+        let (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg) = self.bounds();
+        let (min_x, max_y) = xy(min_lng_deg, max_lat_deg);
+        let (max_x, min_y) = xy(max_lng_deg, min_lat_deg);
+        (min_x, max_y, max_x, min_y)
+    }
+
+    fn width(&self) -> usize {
+        TILE_SIZE
+    }
+
+    fn height(&self) -> usize {
+        TILE_SIZE
+    }
+
+    fn out_shape(&self) -> (usize, usize) {
+        (TILE_SIZE, TILE_SIZE)
     }
 }
 
@@ -322,7 +339,7 @@ fn get_vertices_offset(
     Ok(offset)
 }
 
-fn xy(lng: f64, lat: f64) -> (f64, f64) {
+pub fn xy(lng: f64, lat: f64) -> (f64, f64) {
     let x = RE * lng.to_radians();
     let y = if lat <= -90.0 {
         std::f64::NEG_INFINITY
