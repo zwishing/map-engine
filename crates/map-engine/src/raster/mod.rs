@@ -520,8 +520,8 @@ fn make_mask(
         out_shape
     } else {
         (
-            (out_shape.0 as f64 / factor.0).floor() as usize,
-            (out_shape.1 as f64 / factor.1).floor() as usize,
+            (out_shape.0 as f64 / factor.0).ceil() as usize,
+            (out_shape.1 as f64 / factor.1).ceil() as usize,
         )
     };
 
