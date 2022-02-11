@@ -2,6 +2,7 @@
 use crate::{
     affine::GeoTransform,
     errors::MapEngineError,
+    mercator::GlobalMercator,
     raster::Raster,
     windows::{ToWindow, Window},
     MAXZOOMLEVEL, SUPPORTED_FORMATS,
@@ -253,6 +254,14 @@ impl ToWindow for Tile {
 
     fn out_shape(&self) -> (usize, usize) {
         (TILE_SIZE, TILE_SIZE)
+    }
+
+    /// Get a GeoTransform (gdal format) relative to this tile
+    fn geotransform(&self, _: &GeoTransform) -> GeoTransform {
+        let ul = self.ul_xy();
+        let mercator = GlobalMercator::default();
+        let res = mercator.resolution(&self.z);
+        GeoTransform::new(&[res, 0.0, ul.0, 0.0, -res, ul.1])
     }
 }
 

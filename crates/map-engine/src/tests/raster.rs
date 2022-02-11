@@ -234,7 +234,7 @@ fn test_transform_projection() {
     let arr: RawPixels<u32> = raster.read_tile(&tile, Some(&[1]), None, false).unwrap();
     let expected = Array2::from_shape_vec(
         (3, 3),
-        vec![3717, 3691, 3691, 3760, 3810, 3810, 3760, 3810, 3810],
+        vec![3731, 3726, 3689, 3786, 3815, 3811, 3749, 3796, 3817],
     )
     .unwrap();
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
@@ -246,7 +246,7 @@ fn test_transform_projection() {
 
     let expected = Array2::from_shape_vec(
         (3, 3),
-        vec![3582, 3564, 3489, 3675, 3697, 3672, 3677, 3753, 3811],
+        vec![3671, 3659, 3557, 3678, 3690, 3643, 3669, 3734, 3810],
     )
     .unwrap();
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);

@@ -12,6 +12,7 @@ pub struct Window {
     pub row_off: isize,
     pub width: usize,
     pub height: usize,
+    geo: Option<GeoTransform>,
     out_shape: Option<(usize, usize)>,
 }
 
@@ -52,14 +53,6 @@ impl Window {
         intersection(&[*self, *other]).is_some()
     }
 
-    /// Get a GeoTransform relative to this window
-    pub fn geotransform(&self, geo: &GeoTransform) -> GeoTransform {
-        let (x, y) = geo * (self.col_off, self.row_off);
-        let c = geo.geo[2];
-        let f = geo.geo[5];
-        &GeoTransform::translation(x - c, y - f) * geo
-    }
-
     /// Get the spatial bounds of the window
     pub fn bounds(&self, geo: &GeoTransform) -> (f64, f64, f64, f64) {
         let row_min = self.row_off;
@@ -93,7 +86,15 @@ impl Window {
     }
 
     pub fn set_out_shape(&mut self, out_shape: (usize, usize)) {
-        self.out_shape = Some(out_shape)
+        self.out_shape = Some(out_shape);
+    }
+
+    pub fn set_geo(&mut self, geo: &GeoTransform) {
+        self.geo = Some(*geo);
+    }
+
+    pub fn geo(&self) -> Option<&GeoTransform> {
+        self.geo.as_ref()
     }
 
     // pub fn from_slices(self, rows: (i32, i32), cols: (i32, i32), boudless: bool) -> Self {}
@@ -217,6 +218,7 @@ pub trait ToWindow: Hash {
     fn width(&self) -> usize;
     fn height(&self) -> usize;
     fn out_shape(&self) -> (usize, usize);
+    fn geotransform(&self, geo: &GeoTransform) -> GeoTransform;
 }
 
 impl ToWindow for Window {
@@ -244,6 +246,18 @@ impl ToWindow for Window {
             out_shape
         } else {
             (self.width, self.height)
+        }
+    }
+
+    /// Get a GeoTransform relative to this window
+    fn geotransform(&self, geo: &GeoTransform) -> GeoTransform {
+        if let Some(geo) = self.geo {
+            geo
+        } else {
+            let (x, y) = geo * (self.col_off, self.row_off);
+            let c = geo.geo[2];
+            let f = geo.geo[5];
+            &GeoTransform::translation(x - c, y - f) * geo
         }
     }
 }

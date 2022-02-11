@@ -128,7 +128,7 @@ impl State {
             let raster = Raster::from_src(path.to_path_buf(), &src)?;
 
             let geo = raster.geo();
-            map.geotransform = Some(geo.clone());
+            map.geotransform = Some(*geo);
 
             let spatial_ref = raster.spatial_ref()?;
             let spatial_ref_code = spatial_ref.auth_code()?;

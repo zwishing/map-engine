@@ -31,17 +31,33 @@ Many of the functions are extracted from <https://github.com/rasterio/affine>.
 use crate::errors::MapEngineError;
 use num_traits::AsPrimitive;
 use serde::{Deserialize, Serialize};
-use std::ops::Mul;
+use std::{hash::Hash, ops::Mul};
 
-#[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct GeoTransform {
     pub geo: [f64; 6],
+}
+
+impl Hash for GeoTransform {
+    fn hash<H>(&self, state: &mut H)
+    where
+        H: std::hash::Hasher,
+    {
+        format! {"{:?}", self}.hash(state);
+    }
+}
+
+impl std::cmp::PartialEq for GeoTransform {
+    fn eq(&self, other: &Self) -> bool {
+        self.geo == other.geo
+    }
 }
 
 impl GeoTransform {
     pub fn new(geo: &[f64; 6]) -> Self {
         Self { geo: *geo }
     }
+
     #[allow(clippy::many_single_char_names)]
     pub fn from_gdal(geo: &[f64; 6]) -> Self {
         let c = geo[0];

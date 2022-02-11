@@ -1,7 +1,7 @@
 //!Re-exports from [`gdal`] crate.
 pub use gdal::{
     errors::GdalError,
-    raster::{Buffer, RasterCreationOption},
+    raster::{Buffer, RasterCreationOption, ResampleAlg},
     spatial_ref::SpatialRef,
-    Dataset, Driver,
+    Dataset, DatasetOptions, Driver, GdalOpenFlags,
 };
