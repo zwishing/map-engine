@@ -120,7 +120,7 @@ impl Raster {
         let src = Dataset::open(&self.path)?;
         let driver_name = self.driver_name();
         let epsg_code = self.epsg_code;
-        let (mut win, is_skewed) = tile.to_window(self)?;
+        let mut win = tile.to_window(self)?;
 
         let all_bands: Vec<_> = (1..=self.raster_count()).collect();
         let mut bands = bands.unwrap_or(&all_bands);
@@ -142,7 +142,7 @@ impl Raster {
         };
 
         let mask = if with_mask {
-            make_mask(&src, &win, tile, is_skewed)
+            make_mask(self, &win, tile)
         } else {
             None
         };
@@ -191,7 +191,7 @@ impl Raster {
     pub fn intersects(&self, tile: &Tile) -> Result<bool, MapEngineError> {
         let (raster_w, raster_h) = self.raster_size();
         let raster_win = Window::new(0, 0, raster_w, raster_h);
-        Ok(intersection(&[raster_win, tile.to_window(self)?.0]).is_some())
+        Ok(intersection(&[raster_win, tile.to_window(self)?]).is_some())
     }
 }
 
@@ -375,14 +375,10 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
-fn make_mask(
-    src: &Dataset,
-    win: &Window,
-    tile: &impl ToWindow,
-    is_skewed: bool,
-) -> Option<Array3<bool>> {
+fn make_mask(raster: &Raster, win: &Window, tile: &impl ToWindow) -> Option<Array3<bool>> {
     let out_shape = tile.out_shape();
-    let (raster_w, raster_h) = src.raster_size();
+    let (raster_w, raster_h) = raster.raster_size();
+    let epsg_code = raster.epsg_code();
     let raster_win = Window::new(0, 0, raster_w, raster_h);
     let inter = intersection(&[raster_win, *win]);
     if let Some(inter) = inter {
@@ -408,7 +404,7 @@ fn make_mask(
         win.width as f64 / inter.width as f64,
         win.height as f64 / inter.height as f64,
     );
-    let (win_width, win_height) = if is_skewed {
+    let (win_width, win_height) = if epsg_code != 3857 {
         out_shape
     } else {
         (
@@ -427,7 +423,7 @@ fn make_mask(
     } else {
         0
     };
-    let (row_range, col_range) = if is_skewed {
+    let (row_range, col_range) = if epsg_code != 3857 {
         let row_range = ((out_shape.1 - win_height) as isize)
             ..cmp::min(row_off.abs() + win_height as isize, out_shape.1 as isize);
         let col_range = ((out_shape.0 - win_width) as isize)

@@ -213,7 +213,7 @@ pub fn union(windows: &[Window]) -> Option<Window> {
 }
 
 pub trait ToWindow: Hash {
-    fn to_window(&self, raster: &Raster) -> Result<(Window, bool), MapEngineError>;
+    fn to_window(&self, raster: &Raster) -> Result<Window, MapEngineError>;
     fn bounds_xy(&self, geo: &GeoTransform) -> (f64, f64, f64, f64);
     fn width(&self) -> usize;
     fn height(&self) -> usize;
@@ -222,8 +222,8 @@ pub trait ToWindow: Hash {
 }
 
 impl ToWindow for Window {
-    fn to_window(&self, _: &Raster) -> std::result::Result<(Window, bool), MapEngineError> {
-        Ok((*self, false))
+    fn to_window(&self, _: &Raster) -> Result<Window, MapEngineError> {
+        Ok(*self)
     }
 
     fn bounds_xy(&self, geo: &GeoTransform) -> (f64, f64, f64, f64) {

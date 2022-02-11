@@ -206,6 +206,7 @@ pub(crate) mod driver {
                         .zip(mask.iter())
                         .map(|(v, mask)| {
                             if *mask {
+                                // TODO: find out when we can use this to avoid extra allocations
                                 // cmap.get(v.as_slice().unwrap(), Some(&no_data_values))
                                 cmap.get(&v.to_vec(), Some(&no_data_values))
                             } else {

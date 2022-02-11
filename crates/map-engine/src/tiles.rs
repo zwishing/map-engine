@@ -193,7 +193,7 @@ impl ToWindow for Tile {
     /// # Arguments
     ///
     /// * `raster` - `Raster` used for the conversion.
-    fn to_window(&self, raster: &Raster) -> Result<(Window, bool), MapEngineError> {
+    fn to_window(&self, raster: &Raster) -> Result<Window, MapEngineError> {
         let geo = raster.geo();
         let spatial_ref = raster.spatial_ref()?;
 
@@ -220,10 +220,6 @@ impl ToWindow for Tile {
 
         let row_cols = get_row_cols(&xs, &ys, &offset, geo, &src_spatial_units);
 
-        let is_skewed = (row_cols[0].0 != row_cols[1].0)
-            || (row_cols[2].0 != row_cols[3].0 || (row_cols[0].1 != row_cols[3].1))
-            || (row_cols[1].1 != row_cols[2].1);
-
         let win = Window::new(
             cmp::min(row_cols[0].1, row_cols[3].1) as isize,
             cmp::min(row_cols[0].0, row_cols[1].0) as isize,
@@ -231,7 +227,7 @@ impl ToWindow for Tile {
             cmp::max(row_cols[3].0 - row_cols[0].0, row_cols[2].0 - row_cols[1].0) as usize + 1,
         );
 
-        Ok((win, is_skewed))
+        Ok(win)
     }
 
     /// Return the bounds (mercator x, y) of the tile
