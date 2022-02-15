@@ -120,7 +120,7 @@ impl Raster {
         let src = Dataset::open(&self.path)?;
         let driver_name = self.driver_name();
         let epsg_code = self.epsg_code;
-        let mut win = tile.to_window(self)?;
+        let win = tile.to_window(self)?;
 
         let all_bands: Vec<_> = (1..=self.raster_count()).collect();
         let mut bands = bands.unwrap_or(&all_bands);
@@ -130,14 +130,8 @@ impl Raster {
 
         let geo = self.geo();
         let mut container_arr = if epsg_code == 3857 {
-            let (x, y) = geo * (win.col_off, win.row_off);
-            let c = geo.geo[2];
-            let f = geo.geo[5];
-            let win_geo = &GeoTransform::translation(x - c, y - f) * geo;
-            win.set_geo(&win_geo);
             direct_read(&src, tile, &win, bands, e_resample_alg)?
         } else {
-            // let geo = self.geo().to_gdal();
             reproject(&src, tile, bands, e_resample_alg, geo)?
         };
 

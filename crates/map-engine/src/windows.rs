@@ -89,8 +89,8 @@ impl Window {
         self.out_shape = Some(out_shape);
     }
 
-    pub fn set_geo(&mut self, geo: &GeoTransform) {
-        self.geo = Some(*geo);
+    pub fn set_geo(&mut self, geo: Option<&GeoTransform>) {
+        self.geo = geo.copied();
     }
 
     pub fn geo(&self) -> Option<&GeoTransform> {
