@@ -1,9 +1,7 @@
 //! Types and helpers to work with data windows.
 use crate::{affine::GeoTransform, errors::MapEngineError, raster::Raster, tiles::xy};
 use serde::{Deserialize, Serialize};
-use std::cmp;
-use std::hash::Hash;
-use std::ops::Mul;
+use std::{cmp, fmt::Debug, hash::Hash, ops::Mul};
 
 /// A data window representing a section of a raster image
 #[derive(Debug, Default, PartialEq, Copy, Clone, Serialize, Deserialize, Hash)]
@@ -67,8 +65,8 @@ impl Window {
 
     pub fn bounds_lat_long(
         &self,
-        spatial_ref_code: i32,
         geo: &GeoTransform,
+        spatial_ref_code: i32,
     ) -> (f64, f64, f64, f64) {
         let spatial_ref =
             gdal::spatial_ref::SpatialRef::from_epsg(spatial_ref_code as u32).unwrap();
@@ -212,9 +210,9 @@ pub fn union(windows: &[Window]) -> Option<Window> {
     windows.iter().copied().reduce(union2)
 }
 
-pub trait ToWindow: Hash {
+pub trait ToWindow: Hash + Debug {
     fn to_window(&self, raster: &Raster) -> Result<Window, MapEngineError>;
-    fn bounds_xy(&self, geo: &GeoTransform) -> (f64, f64, f64, f64);
+    fn bounds_xy(&self, geo: &GeoTransform, spatial_ref_code: i32) -> (f64, f64, f64, f64);
     fn width(&self) -> usize;
     fn height(&self) -> usize;
     fn out_shape(&self) -> (usize, usize);
@@ -226,8 +224,8 @@ impl ToWindow for Window {
         Ok(*self)
     }
 
-    fn bounds_xy(&self, geo: &GeoTransform) -> (f64, f64, f64, f64) {
-        let (n, w, s, e) = self.bounds_lat_long(3857, geo);
+    fn bounds_xy(&self, geo: &GeoTransform, spatial_ref_code: i32) -> (f64, f64, f64, f64) {
+        let (n, w, s, e) = self.bounds_lat_long(geo, spatial_ref_code);
         let (w, n) = xy(w, n);
         let (e, s) = xy(e, s);
         (w, n, e, s)

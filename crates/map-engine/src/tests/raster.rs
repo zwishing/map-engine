@@ -1,3 +1,4 @@
+use crate::affine::GeoTransform;
 use crate::raster::{Raster, RawPixels};
 use crate::tiles::Tile;
 use gdal::raster::ResampleAlg;
@@ -250,4 +251,25 @@ fn test_transform_projection() {
     )
     .unwrap();
     assert_eq!(arr.as_array().slice(s![0, 253..256, 253..256]), expected);
+}
+
+#[test]
+fn test_raster_bounds() {
+    // let path = PathBuf::from("src/tests/data/chile_32718.tif");
+    let path = PathBuf::from("/tmp/LC08_L1TP_232084_20210716_20210717_01_T1_B2.TIF");
+    let raster = Raster::new(path).unwrap();
+
+    let dst_geo = GeoTransform::new(&[30.0, 0.0, 333285.0, 0.0, -30.0, -3713385.0]);
+    // let dst_geo = GeoTransform::new(&[
+    //     500.0,
+    //     0.0,
+    //     -7880941.7620988665,
+    //     0.0,
+    //     -500.0,
+    //     -3968149.316557219,
+    // ]);
+
+    let win = raster.to_window(Some(&dst_geo), Some(32619)).unwrap();
+    dbg!(win);
+    panic!();
 }

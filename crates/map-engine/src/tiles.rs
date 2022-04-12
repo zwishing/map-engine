@@ -227,13 +227,14 @@ impl ToWindow for Tile {
             cmp::max(row_cols[3].0 - row_cols[0].0, row_cols[2].0 - row_cols[1].0) as usize + 1,
         );
 
+        // win.set_out_shape((TILE_SIZE, TILE_SIZE));
         Ok(win)
     }
 
     /// Return the bounds (mercator x, y) of the tile
     ///
     /// The order of the output is (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg)
-    fn bounds_xy(&self, _: &GeoTransform) -> (f64, f64, f64, f64) {
+    fn bounds_xy(&self, _: &GeoTransform, _: i32) -> (f64, f64, f64, f64) {
         let (min_lng_deg, max_lat_deg, max_lng_deg, min_lat_deg) = self.bounds();
         let (min_x, max_y) = xy(min_lng_deg, max_lat_deg);
         let (max_x, min_y) = xy(max_lng_deg, min_lat_deg);
@@ -261,7 +262,7 @@ impl ToWindow for Tile {
     }
 }
 
-fn get_row_cols(
+pub(crate) fn get_row_cols(
     xs: &[f64],
     ys: &[f64],
     offset: &[(f64, f64)],

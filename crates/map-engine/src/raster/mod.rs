@@ -1,6 +1,7 @@
 //! Types and helpers to work with raster images.
 pub mod pixels;
 
+use crate::tiles::get_row_cols;
 use crate::{
     affine::GeoTransform,
     errors::MapEngineError,
@@ -186,6 +187,87 @@ impl Raster {
         let (raster_w, raster_h) = self.raster_size();
         let raster_win = Window::new(0, 0, raster_w, raster_h);
         Ok(intersection(&[raster_win, tile.to_window(self)?]).is_some())
+    }
+
+    /// Return the bounds of the Raster
+    ///
+    /// The order of the output is (min_x, max_y, max_x, min_y)
+    pub fn bounds(&self) -> (f64, f64, f64, f64) {
+        let geo = self.geo().to_array();
+        let (raster_w, raster_h) = self.raster_size();
+
+        let res_x = geo[0];
+        let res_y = geo[4];
+        let top = geo[2];
+        let left = geo[5];
+        let bottom = top + res_y * raster_h as f64;
+        let right = left + res_x * raster_w as f64;
+        (left, top, right, bottom)
+    }
+
+    /// Return the vertices of the window
+    ///
+    /// The order of the vertices is: upper-left, lower-left, lower-right and upper-right
+    pub fn vertices(&self) -> [(f64, f64); 4] {
+        let (min_x, max_y, max_x, min_y) = self.bounds();
+        [
+            (min_x, max_y), // Upper-left
+            (max_x, max_y), // Upper-right
+            (max_x, min_y), // Lower-right
+            (min_x, min_y), // Lower-left
+        ]
+    }
+
+    pub fn to_window(
+        &self,
+        dst_geo: Option<&GeoTransform>,
+        spatial_ref_code: Option<i32>,
+    ) -> Result<Window, MapEngineError> {
+        if let (Some(dst_geo), Some(spatial_ref_code)) = (dst_geo, spatial_ref_code) {
+            let _raster_geo = self.geo();
+            let spatial_ref = self.spatial_ref()?;
+
+            let src_ref_code = spatial_ref.auth_code()? as u32;
+            let src_spatial_units = spatial_ref
+                .linear_units_name()
+                .unwrap_or_else(|_| "metre".to_string());
+            let src_crs = SpatialRef::from_epsg(src_ref_code)?;
+
+            let dst_crs = gdal::spatial_ref::SpatialRef::from_epsg(spatial_ref_code as u32)?;
+
+            let vertex_trans = gdal::spatial_ref::CoordTransform::new(&dst_crs, &src_crs)?;
+
+            let vertices = self.vertices();
+            let mut xs = [vertices[0].0, vertices[1].0, vertices[2].0, vertices[3].0];
+
+            let mut ys = [vertices[0].1, vertices[1].1, vertices[2].1, vertices[3].1];
+            let mut zs = [0.0f64; 4];
+
+            // Transform vertices to target CRS
+            vertex_trans.transform_coords(&mut ys, &mut xs, &mut zs)?;
+
+            let row_cols = get_row_cols(
+                &xs,
+                &ys,
+                &[(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)],
+                dst_geo,
+                &src_spatial_units,
+            );
+
+            // let is_skewed = (row_cols[0].0 != row_cols[1].0)
+            //     || (row_cols[2].0 != row_cols[3].0 || (row_cols[0].1 != row_cols[3].1))
+            //     || (row_cols[1].1 != row_cols[2].1);
+
+            Ok(Window::new(
+                cmp::min(row_cols[0].1, row_cols[3].1) as isize,
+                cmp::min(row_cols[0].0, row_cols[1].0) as isize,
+                cmp::max(row_cols[1].1 - row_cols[0].1, row_cols[2].1 - row_cols[3].1) as usize + 1,
+                cmp::max(row_cols[3].0 - row_cols[0].0, row_cols[2].0 - row_cols[1].0) as usize + 1,
+            ))
+        } else {
+            let (raster_w, raster_h) = self.raster_size();
+            Ok(Window::new(0, 0, raster_w, raster_h))
+        }
     }
 }
 
