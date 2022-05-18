@@ -14,7 +14,7 @@ name = "map-engine-server"
 path = "src/main.rs"
 
 [dependencies]
-map-engine = { version = "0.1" }
+map-engine = { version = "0.1", path = "../map-engine" }
 async-std = { version = "1.6.5", features = ["attributes"] }
 clap = { version = "3.0", features = ["derive"]}
 dotenv = "0.15"
