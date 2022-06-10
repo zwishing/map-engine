@@ -70,6 +70,10 @@ where
     pub fn mask(&self) -> Option<&Array3<bool>> {
         self.mask.as_ref()
     }
+
+    pub fn into_array_and_mask(self) -> (Array3<P>, Option<Array3<bool>>) {
+        (self.data, self.mask)
+    }
 }
 
 impl<P> Clone for RawPixels<P>
@@ -94,6 +98,16 @@ where
             self.data,
             self.driver.display()
         )
+    }
+}
+
+impl<P> PartialEq for RawPixels<P>
+where
+    P: GdalType + Copy + Num + NumCast,
+    P: ndarray::ScalarOperand + fmt::Debug,
+{
+    fn eq(&self, _: &RawPixels<P>) -> bool {
+        false
     }
 }
 
