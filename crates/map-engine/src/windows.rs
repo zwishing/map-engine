@@ -210,7 +210,7 @@ pub fn union(windows: &[Window]) -> Option<Window> {
     windows.iter().copied().reduce(union2)
 }
 
-pub trait ToWindow: Hash + Debug {
+pub trait ToWindow: Debug {
     fn to_window(&self, raster: &Raster) -> Result<Window, MapEngineError>;
     fn bounds_xy(&self, geo: &GeoTransform, spatial_ref_code: i32) -> (f64, f64, f64, f64);
     fn width(&self) -> usize;

@@ -109,7 +109,7 @@ impl Raster {
     /// ```
     pub fn read_tile<P>(
         &self,
-        tile: &impl ToWindow,
+        tile: &(impl ToWindow + ?Sized),
         bands: Option<&[isize]>,
         e_resample_alg: Option<ResampleAlg>,
         with_mask: bool,
@@ -273,7 +273,7 @@ impl Raster {
 
 fn direct_read<P>(
     src: &Dataset,
-    tile: &impl ToWindow,
+    tile: &(impl ToWindow + ?Sized),
     win: &Window,
     bands: &[isize],
     e_resample_alg: Option<ResampleAlg>,
@@ -304,7 +304,7 @@ where
 
 fn reproject<P>(
     src: &Dataset,
-    tile: &impl ToWindow,
+    tile: &(impl ToWindow + ?Sized),
     bands: &[isize],
     e_resample_alg: Option<ResampleAlg>,
     src_geo: &GeoTransform,
@@ -451,7 +451,11 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
-fn make_mask(raster: &Raster, win: &Window, tile: &impl ToWindow) -> Option<Array3<bool>> {
+fn make_mask(
+    raster: &Raster,
+    win: &Window,
+    tile: &(impl ToWindow + ?Sized),
+) -> Option<Array3<bool>> {
     let out_shape = tile.out_shape();
     let (raster_w, raster_h) = raster.raster_size();
     let epsg_code = raster.epsg_code();
